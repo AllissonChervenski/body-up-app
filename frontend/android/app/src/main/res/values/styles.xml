@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="body_up_blue">#1847D4</color>
+    <color name="body_up_surface">#EDF0F6</color>
+
+    <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">@color/body_up_blue</item>
+        <item name="colorAccent">@color/body_up_blue</item>
+        <item name="android:windowBackground">@color/body_up_surface</item>
+    </style>
+
+    <style name="AppTheme.NoActionBar" parent="AppTheme" />
+
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/body_up_blue</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/body_up_mark</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+    </style>
+</resources>

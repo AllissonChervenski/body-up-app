@@ -1,0 +1,409 @@
+generated:
+  README.md:
+    source: README.md
+    sha256: d79092d90c3b48dcdc559bdb9dfd5051b8c93ed597a52e6dc951956bfd5daaac
+    skeleton: |-
+      1: # React + Vite
+      10: ## React Compiler
+      14: ## Expanding the ESLint configuration
+      17: # body-up-app
+    symbols:
+      - name: React + Vite
+        kind: heading
+        level: 1
+        line: 1
+        signature: "# React + Vite"
+      - name: React Compiler
+        kind: heading
+        level: 2
+        line: 10
+        signature: "## React Compiler"
+      - name: Expanding the ESLint configuration
+        kind: heading
+        level: 2
+        line: 14
+        signature: "## Expanding the ESLint configuration"
+      - name: body-up-app
+        kind: heading
+        level: 1
+        line: 17
+        signature: "# body-up-app"
+    contracts:
+      routes: []
+      errors: []
+      concurrency: []
+  eslint.config.js:
+    source: eslint.config.js
+    sha256: da0cbf3213f2994741024e2aa5165d017e0345f389dcd2f8a0db97fee7289d1b
+    skeleton: |-
+      import js from '@eslint/js'
+      import globals from 'globals'
+      import reactHooks from 'eslint-plugin-react-hooks'
+      import reactRefresh from 'eslint-plugin-react-refresh'
+      import { defineConfig, globalIgnores } from 'eslint/config'
+    symbols: []
+    contracts:
+      routes: []
+      errors: []
+      concurrency: []
+  src/App.jsx:
+    source: src/App.jsx
+    sha256: 47970b1ab1c25201d9b0f624e42b7559e5cfe292829fb5ac287400749ee36dd0
+    skeleton: |-
+      import React, { useState, useEffect} from 'react';
+      import { Header } from './components/header';
+      import { Pagination } from './components/pagination';
+      import { WorkoutRow } from './components/workoutRow';
+      import { AddWorkoutModal } from './components/addWorkoutModal';
+      export function BuildUpApp() { /* ... */ }
+    symbols:
+      - name: BuildUpApp
+        kind: function
+        line: 7
+        exported: true
+        async: false
+        signature: export default function BuildUpApp()
+    contracts:
+      routes: []
+      errors:
+        - kind: handler
+          param: error
+          enclosingSymbol: BuildUpApp
+          line: 28
+        - kind: handler
+          param: error
+          enclosingSymbol: BuildUpApp
+          line: 97
+        - kind: handler
+          param: error
+          enclosingSymbol: BuildUpApp
+          line: 117
+      concurrency: []
+  src/components/addWorkoutModal.jsx:
+    source: src/components/addWorkoutModal.jsx
+    sha256: 4ce2e4958537699621bd228ca8699020c0d1eda9952283c357de37618d4b0db5
+    skeleton: |-
+      import React, { useEffect, useState } from 'react';
+      import { Plus, Trash2, Save, X } from 'lucide-react';
+      export function AddWorkoutModal({ onClose, onSave, initialData }) { /* ... */ }
+    symbols:
+      - name: AddWorkoutModal
+        kind: function
+        line: 4
+        exported: true
+        async: false
+        signature: export function AddWorkoutModal(
+    contracts:
+      routes: []
+      errors: []
+      concurrency: []
+  src/components/exerciseCard.jsx:
+    source: src/components/exerciseCard.jsx
+    sha256: 94a63d25f95718cb4379dfb38c3517c447cf7d9bf413439b4b37e995974c0df3
+    skeleton: |-
+      import React from 'react';
+      import { Dumbbell, Weight } from 'lucide-react';
+      export function ExerciseCard({ exercise }) { /* ... */ }
+    symbols:
+      - name: ExerciseCard
+        kind: function
+        line: 4
+        exported: true
+        async: false
+        signature: export function ExerciseCard(
+    contracts:
+      routes: []
+      errors: []
+      concurrency: []
+  src/components/header.jsx:
+    source: src/components/header.jsx
+    sha256: 7a610a35965561b8c9bcf56b731cfde07940c0dbcd6fd17f10aa06c6b9e5a8aa
+    skeleton: |-
+      import React from 'react';
+      import { ChevronLeft, Plus, X } from 'lucide-react';
+      export function Header({ ondAddWorkout }) { /* ... */ }
+    symbols:
+      - name: Header
+        kind: function
+        line: 4
+        exported: true
+        async: false
+        signature: export function Header(
+    contracts:
+      routes: []
+      errors: []
+      concurrency: []
+  src/components/pagination.jsx:
+    source: src/components/pagination.jsx
+    sha256: 08c0ef65192fc94dad8c504f521644c579aebdd82cd83be6769ecb65c7945a0d
+    skeleton: |-
+      import React from 'react';
+      import { ChevronLeft, ChevronRight } from 'lucide-react';
+      export function Pagination({currentPage, totalPages, onNext, onPrevious}) { /* ... */ }
+    symbols:
+      - name: Pagination
+        kind: function
+        line: 4
+        exported: true
+        async: false
+        signature: export function Pagination(
+    contracts:
+      routes: []
+      errors: []
+      concurrency: []
+  src/components/workoutDetails.jsx:
+    source: src/components/workoutDetails.jsx
+    sha256: f51a78f6be314d188d618cb16fdc071262372b89cc399b445eefe9a9d324d8f3
+    skeleton: |-
+      import React from 'react';
+      import { ExerciseCard } from './exerciseCard';
+      import { Trash2, Edit } from 'lucide-react';
+      export function WorkoutDetails({ workout, editWorkout, deleteWorkout}) { /* ... */ }
+    symbols:
+      - name: WorkoutDetails
+        kind: function
+        line: 5
+        exported: true
+        async: false
+        signature: export function WorkoutDetails(
+    contracts:
+      routes: []
+      errors: []
+      concurrency: []
+  src/components/workoutRow.jsx:
+    source: src/components/workoutRow.jsx
+    sha256: 849bc87005c2bb3791bf6914120ce560180f8b44fc948fa7b13d80196d631fd5
+    skeleton: |-
+      import React from 'react';
+      import { ChevronDown, ChevronRight, Calendar, User, Layers } from 'lucide-react';
+      import { WorkoutDetails } from './workoutDetails';
+      export function WorkoutRow({ workout, isOpen, onToggle, onEdit, onDelete }) { /* ... */ }
+    symbols:
+      - name: WorkoutRow
+        kind: function
+        line: 5
+        exported: true
+        async: false
+        signature: export function WorkoutRow(
+    contracts:
+      routes: []
+      errors: []
+      concurrency: []
+  src/data/mockData.js:
+    source: src/data/mockData.js
+    sha256: dcda0f737267ec3bc207501cd99334d1c37072e97aa3bfee96141c5516d77ebe
+    skeleton: export const workoutsData;
+    symbols:
+      - name: workoutsData
+        kind: variable
+        line: 2
+        exported: true
+        async: false
+        signature: workoutsData = [
+    contracts:
+      routes: []
+      errors: []
+      concurrency: []
+  src/main.jsx:
+    source: src/main.jsx
+    sha256: 4b4b864dbe45253425d0c925337180ec07e204295179f80f59551216f466f618
+    skeleton: |-
+      import { StrictMode } from 'react'
+      import { createRoot } from 'react-dom/client'
+      import './index.css'
+      import App from './App.jsx'
+    symbols: []
+    contracts:
+      routes: []
+      errors: []
+      concurrency: []
+  tailwindcss.config.js:
+    source: tailwindcss.config.js
+    sha256: b567d572d070fe990c31dda2c44905e56c590e305a0fdb1305a97deaa0aa9687
+    skeleton: ""
+    symbols: []
+    contracts:
+      routes: []
+      errors: []
+      concurrency: []
+  vite.config.js:
+    source: vite.config.js
+    sha256: 92c06161ca2ebfd6359d28d6ed1ac9e2d95063b029eb68a4c3e5ace7f7c388ab
+    skeleton: |-
+      import { defineConfig } from 'vite'
+      import react from '@vitejs/plugin-react'
+      import tailwindcss from '@tailwindcss/vite'
+    symbols: []
+    contracts:
+      routes: []
+      errors: []
+      concurrency: []
+index:
+  React + Vite:
+    - file: README.md
+      kind: heading
+      line: 1
+      signature: "# React + Vite"
+  README.md#React + Vite:
+    - file: README.md
+      kind: heading
+      line: 1
+      signature: "# React + Vite"
+  React Compiler:
+    - file: README.md
+      kind: heading
+      line: 10
+      signature: "## React Compiler"
+  README.md#React Compiler:
+    - file: README.md
+      kind: heading
+      line: 10
+      signature: "## React Compiler"
+  Expanding the ESLint configuration:
+    - file: README.md
+      kind: heading
+      line: 14
+      signature: "## Expanding the ESLint configuration"
+  README.md#Expanding the ESLint configuration:
+    - file: README.md
+      kind: heading
+      line: 14
+      signature: "## Expanding the ESLint configuration"
+  body-up-app:
+    - file: README.md
+      kind: heading
+      line: 17
+      signature: "# body-up-app"
+  README.md#body-up-app:
+    - file: README.md
+      kind: heading
+      line: 17
+      signature: "# body-up-app"
+  BuildUpApp:
+    - file: src/App.jsx
+      kind: function
+      line: 7
+      signature: export default function BuildUpApp()
+      contracts: &a1
+        errors:
+          - kind: handler
+            param: error
+            enclosingSymbol: BuildUpApp
+            line: 28
+          - kind: handler
+            param: error
+            enclosingSymbol: BuildUpApp
+            line: 97
+          - kind: handler
+            param: error
+            enclosingSymbol: BuildUpApp
+            line: 117
+  src/App.jsx#BuildUpApp:
+    - file: src/App.jsx
+      kind: function
+      line: 7
+      signature: export default function BuildUpApp()
+      contracts: *a1
+  AddWorkoutModal:
+    - file: src/components/addWorkoutModal.jsx
+      kind: function
+      line: 4
+      signature: export function AddWorkoutModal(
+  src/components/addWorkoutModal.jsx#AddWorkoutModal:
+    - file: src/components/addWorkoutModal.jsx
+      kind: function
+      line: 4
+      signature: export function AddWorkoutModal(
+  ExerciseCard:
+    - file: src/components/exerciseCard.jsx
+      kind: function
+      line: 4
+      signature: export function ExerciseCard(
+  src/components/exerciseCard.jsx#ExerciseCard:
+    - file: src/components/exerciseCard.jsx
+      kind: function
+      line: 4
+      signature: export function ExerciseCard(
+  Header:
+    - file: src/components/header.jsx
+      kind: function
+      line: 4
+      signature: export function Header(
+  src/components/header.jsx#Header:
+    - file: src/components/header.jsx
+      kind: function
+      line: 4
+      signature: export function Header(
+  Pagination:
+    - file: src/components/pagination.jsx
+      kind: function
+      line: 4
+      signature: export function Pagination(
+  src/components/pagination.jsx#Pagination:
+    - file: src/components/pagination.jsx
+      kind: function
+      line: 4
+      signature: export function Pagination(
+  WorkoutDetails:
+    - file: src/components/workoutDetails.jsx
+      kind: function
+      line: 5
+      signature: export function WorkoutDetails(
+  src/components/workoutDetails.jsx#WorkoutDetails:
+    - file: src/components/workoutDetails.jsx
+      kind: function
+      line: 5
+      signature: export function WorkoutDetails(
+  WorkoutRow:
+    - file: src/components/workoutRow.jsx
+      kind: function
+      line: 5
+      signature: export function WorkoutRow(
+  src/components/workoutRow.jsx#WorkoutRow:
+    - file: src/components/workoutRow.jsx
+      kind: function
+      line: 5
+      signature: export function WorkoutRow(
+  workoutsData:
+    - file: src/data/mockData.js
+      kind: variable
+      line: 2
+      signature: workoutsData = [
+  src/data/mockData.js#workoutsData:
+    - file: src/data/mockData.js
+      kind: variable
+      line: 2
+      signature: workoutsData = [
+semantic_dictionary:
+  routes: []
+  errors:
+    - source: src/App.jsx
+      kind: handler
+      param: error
+      enclosingSymbol: BuildUpApp
+      line: 28
+    - source: src/App.jsx
+      kind: handler
+      param: error
+      enclosingSymbol: BuildUpApp
+      line: 97
+    - source: src/App.jsx
+      kind: handler
+      param: error
+      enclosingSymbol: BuildUpApp
+      line: 117
+  concurrency: []
+coverage:
+  warnings:
+    - ".gitignore: formato não suportado"
+    - "index.html: formato não suportado"
+    - "package-lock.json: formato não suportado"
+    - "package.json: formato não suportado"
+    - "public/vite.svg: formato não suportado"
+    - "src/App.css: formato não suportado"
+    - "src/assets/react.svg: formato não suportado"
+    - "src/data/components: formato não suportado"
+    - "src/index.css: formato não suportado"
+  estimated_source_tokens: 11142
+  estimated_context_tokens: 3196
+managed: {}

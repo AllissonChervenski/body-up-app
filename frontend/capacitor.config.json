@@ -1,0 +1,12 @@
+{
+  "appId": "br.com.bodyup.diario",
+  "appName": "Body Up",
+  "webDir": "dist",
+  "plugins": {
+    "SystemBars": {
+      "style": "LIGHT",
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

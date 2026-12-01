@@ -1,334 +1,340 @@
-import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, Save, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { App as AndroidApp } from '@capacitor/app';
+import { Check, ChevronDown, Copy, Dumbbell, Minus, Plus, Trash2, X } from 'lucide-react';
+import { countReps, formatDateForDisplay, formatDateForInput, formatNumber, todayForInput } from '../data/workoutFormat';
+import { isAndroid } from '../data/workoutStore';
 
-export function AddWorkoutModal({ onClose, onSave, initialData }) {
-
-  // Converte do formato BR (dd/mm/aaaa) para o formato do Input (aaaa-mm-dd)
-  const formatDateToInput = (dateStr) => {
-    if (!dateStr) return '';
-    if (dateStr.includes('-')) return dateStr; // Já está em ISO
-    
-    const [day, month, year] = dateStr.split('/');
-    // Garante ano com 4 dígitos (ex: 25 -> 2025)
-    const fullYear = year.length === 2 ? `20${year}` : year;
-    return `${fullYear}-${month}-${day}`;
-  };
-
-  // Converte do Input (aaaa-mm-dd) para o formato BR (dd/mm/aaaa) para salvar
-  const formatDateToSave = (dateStr) => {
-    if (!dateStr) return '';
-    const [year, month, day] = dateStr.split('-');
-    return `${day}/${month}/${year}`;
-  };
-
-  // Pega a data de hoje no formato aaaa-mm-dd para iniciar o formulário
-  const getTodayDate = () => {
-    const today = new Date();
-    return today.toISOString().split('T')[0];
-  };
-
-
-  const [formData, setFormData] = useState(() => {
-    if (initialData) {
-      // MODO EDIÇÃO: Converte a data que veio do banco para o input entender
-      return {
-        ...initialData,
-        date: formatDateToInput(initialData.date) 
-      };
-    }
-    // MODO CRIAÇÃO: Inicia com a data de hoje
+function createForm(workout, athlete) {
+  if (workout) {
     return {
+      date: formatDateForInput(workout.date),
+      athlete: workout.athlete,
+      workoutName: workout.workoutName,
+      exercises: workout.exercises.map((exercise, index) => ({
+        key: `exercise-${index}`,
+        name: exercise.name,
+        sets: exercise.sets.map((set, index) => ({
+          key: `set-${index}`,
+          label: set.label,
+          rep: String(set.rep ?? ''),
+          load: String(set.load ?? ''),
+          minimumReps: Math.min(0, Number(set.rep) || 0),
+        })),
+      })),
+    };
+  }
+
+  return {
+    date: todayForInput(),
+    athlete: athlete ?? '',
+    workoutName: '',
+    exercises: [{
+      key: 'exercise-0',
       name: '',
-      athlete: '',
-      date: getTodayDate(), 
-      workoutName: '',
-      totalSets: 0,
-      totalLoad: 0,
-      exercises: []
+      sets: [{ key: 'set-0', label: '1', rep: '', load: '' }],
+    }],
+  };
+}
+
+function serializeWorkout(form) {
+  const exercises = form.exercises.map(exercise => {
+    const sets = exercise.sets.map(set => ({
+      label: set.label,
+      rep: Number(set.rep),
+      load: Number(set.load),
+    }));
+    return {
+      name: exercise.name.trim(),
+      sets,
+      totalExerciseLoad: sets.reduce((total, set) => total + set.rep * set.load, 0),
     };
   });
-
-
-  // --- Gerenciamento de Exercícios ---
-  const handleAddExercise = () => {
-    setFormData({
-      ...formData,
-      exercises: [
-        ...formData.exercises, 
-        // Inicia com uma série vazia por padrão para facilitar
-        { name: '', totalExerciseLoad: 0, sets: [{ label: '1', rep: '', load: '' }] }
-      ]
-    });
+  return {
+    date: formatDateForDisplay(form.date || todayForInput()),
+    athlete: form.athlete.trim(),
+    workoutName: form.workoutName.trim() || exercises[0]?.name || 'Treino',
+    exercises,
+    totalSets: exercises.reduce((total, exercise) => total + exercise.sets.length, 0),
+    totalLoad: exercises.reduce((total, exercise) => total + exercise.totalExerciseLoad, 0),
   };
+}
 
-  const removeExercise = (index) => {
-    const newExercises = formData.exercises.filter((_, i) => i !== index);
-    setFormData({ ...formData, exercises: newExercises });
-  };
+function seriesFocus(exerciseKey, setKey) {
+  const usesTouch = isAndroid || window.matchMedia('(pointer: coarse)').matches;
+  return `${exerciseKey}-${setKey}-${usesTouch ? 'increment' : 'rep'}`;
+}
 
-  const handleExerciseChange = (index, field, value) => {
-    const newExercises = [...formData.exercises];
-    newExercises[index][field] = value;
-    setFormData({ ...formData, exercises: newExercises });
-  };
-
-  // --- Gerenciamento de Séries (NOVO) ---
-  const handleAddSet = (exerciseIndex) => {
-    const newExercises = [...formData.exercises];
-    const currentSetCount = newExercises[exerciseIndex].sets.length;
-    
-    newExercises[exerciseIndex].sets.push({
-      label: (currentSetCount + 1).toString(), // Auto-incrementa o número da série
-      rep: '',
-      load: ''
-    });
-    
-    setFormData({ ...formData, exercises: newExercises });
-  };
-
-  const handleRemoveSet = (exerciseIndex, setIndex) => {
-    const newExercises = [...formData.exercises];
-    // Remove a série
-    newExercises[exerciseIndex].sets = newExercises[exerciseIndex].sets.filter((_, i) => i !== setIndex);
-    
-    // Re-ordena as labels (1, 2, 3...) para não ficar buracos (ex: 1, 3)
-    newExercises[exerciseIndex].sets.forEach((set, i) => {
-      set.label = (i + 1).toString();
-    });
-
-    setFormData({ ...formData, exercises: newExercises });
-  };
-
-  const handleSetChange = (exerciseIndex, setIndex, field, value) => {
-    const newExercises = [...formData.exercises];
-    newExercises[exerciseIndex].sets[setIndex][field] = value;
-    
-    // Opcional: Recalcular a carga total do exercício automaticamente
-    const currentSets = newExercises[exerciseIndex].sets;
-    const totalLoad = currentSets.reduce((acc, set) => acc + (Number(set.load * set.rep) || 0), 0);
-    newExercises[exerciseIndex].totalExerciseLoad = totalLoad;
-
-    setFormData({ ...formData, exercises: newExercises });
-  };
-
-  // --- Submissão ---
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    const totalSets = formData.exercises.reduce((acc, ex) => acc + ex.sets.length, 0);
-    // Soma a carga de todas as séries de todos os exercícios
-    const totalLoad = formData.exercises.reduce((acc, ex) => 
-      acc + ex.sets.reduce((sum, set) => sum + (Number(set.load *set.rep) || 0), 0), 0
-    );
-    
-    const updatedFormData = {
-      ...formData,
-      date: formatDateToSave(formData.date),
-      totalSets,
-      totalLoad
-    };
-
-    onSave(updatedFormData);
-    onClose();
-  };
+export function AddWorkoutModal({
+  onClose, onSave, onDraftChange, initialData, initialDraft, initialStorageError, athlete,
+}) {
+  const dialogRef = useRef(null);
+  const sequence = useRef(0);
+  const [form, setForm] = useState(() => createForm(initialData ?? initialDraft, athlete));
+  const [isDirty, setIsDirty] = useState(Boolean(initialDraft));
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [storageError, setStorageError] = useState(initialStorageError);
+  const requestedFocus = useRef('');
+  const totalSets = form.exercises.reduce((total, exercise) => total + exercise.sets.length, 0);
+  const totalReps = form.exercises.reduce((total, exercise) => total + countReps(exercise.sets), 0);
 
   useEffect(() => {
-    if (initialData) {
-      setFormData({
-        ...initialData,
-        date: formatDateToInput(initialData.date)
-      });
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    const target = isAndroid || window.matchMedia('(pointer: coarse)').matches
+      ? '#workout-editor-title' : '#workout-name';
+    dialog.querySelector(target).focus({ preventScroll: true });
+    const backListener = isAndroid && AndroidApp.addListener('backButton', () => {
+      dialog.querySelector('.dialog-close')?.click();
+    });
+    return () => {
+      dialog.close();
+      if (backListener) backListener.then(listener => listener.remove());
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!requestedFocus.current) return;
+    document.getElementById(requestedFocus.current)?.focus();
+    requestedFocus.current = '';
+  }, [form]);
+
+  function updateForm(updated) {
+    setForm(updated);
+    setIsDirty(true);
+    if (!initialData) onDraftChange(updated).then(saved => setStorageError(!saved));
+  }
+
+  function changeField(name, value) {
+    updateForm({ ...form, [name]: value });
+  }
+
+  function changeExercise(key, transform) {
+    changeField('exercises', form.exercises.map(exercise => exercise.key === key ? transform(exercise) : exercise));
+  }
+
+  function addExercise() {
+    const key = `added-${++sequence.current}`;
+    changeField('exercises', [
+      ...form.exercises,
+      { key, name: '', sets: [{ key: 'set-0', label: '1', rep: '', load: '' }] },
+    ]);
+    requestedFocus.current = `${key}-name`;
+  }
+
+  function removeExercise(key, index) {
+    const exercises = form.exercises.filter(exercise => exercise.key !== key);
+    changeField('exercises', exercises);
+    const nextExercise = exercises[index] ?? exercises[index - 1];
+    requestedFocus.current = nextExercise ? `${nextExercise.key}-name` : 'add-exercise';
+  }
+
+  function addSet(exercise, previousSet) {
+    const key = `added-${++sequence.current}`;
+    const label = String(1 + Math.max(0, ...exercise.sets.map(set => Number(set.label) || 0)));
+    const set = {
+      key, label, rep: previousSet?.rep ?? '', load: previousSet?.load ?? '', minimumReps: previousSet?.minimumReps ?? 0,
+    };
+    changeExercise(exercise.key, current => ({ ...current, sets: [...current.sets, set] }));
+    requestedFocus.current = seriesFocus(exercise.key, key);
+  }
+
+  function removeSet(exercise, index) {
+    const sets = exercise.sets.filter((_, setIndex) => setIndex !== index);
+    changeExercise(exercise.key, current => ({
+      ...current,
+      sets: sets.map((set, setIndex) => ({ ...set, label: String(setIndex + 1) })),
+    }));
+    const nextSet = sets[index] ?? sets[index - 1];
+    requestedFocus.current = nextSet ? seriesFocus(exercise.key, nextSet.key) : `${exercise.key}-add-set`;
+  }
+
+  function changeSet(exercise, key, field, value) {
+    changeExercise(exercise.key, current => ({
+      ...current,
+      sets: current.sets.map(set => set.key === key ? { ...set, [field]: value } : set),
+    }));
+  }
+
+  function stepReps(exercise, set, change) {
+    const current = Number(set.rep) || 0;
+    const minimum = set.minimumReps ?? 0;
+    if (current + change >= minimum) changeSet(exercise, set.key, 'rep', String(current + change));
+  }
+
+  function close() {
+    if (isSaving) return;
+    if (initialData && isDirty && !window.confirm('Descartar as alterações deste treino?')) return;
+    onClose();
+  }
+
+  async function discardDraft() {
+    if (!window.confirm('Descartar este rascunho de treino?')) return;
+    if (await onDraftChange(null)) onClose();
+    else setStorageError(true);
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (isSaving) return;
+    setIsSaving(true);
+    setSaveError('');
+    try {
+      await onSave(serializeWorkout(form));
+    } catch {
+      setSaveError('Não foi possível salvar o treino. Seus dados continuam no formulário. Tente novamente.');
+      setIsSaving(false);
     }
-  }, [initialData]);
+  }
+
+  const metadata = (
+    <fieldset disabled={isSaving}>
+      <legend className="sr-only">Identificação do treino</legend>
+      <div className="session-fields">
+        <label className="field field-workout">
+          <span>Nome do treino</span>
+          <input id="workout-name" required={!isAndroid} maxLength={100} pattern={isAndroid ? undefined : '.*\\S.*'} value={form.workoutName}
+            placeholder="Ex. Peito e tríceps" onChange={event => changeField('workoutName', event.target.value)} />
+        </label>
+        <label className="field">
+          <span>Atleta</span>
+          <input required={!isAndroid} maxLength={50} pattern={isAndroid ? undefined : '.*\\S.*'} autoComplete="name" value={form.athlete}
+            placeholder="Seu nome" onChange={event => changeField('athlete', event.target.value)} />
+        </label>
+        <label className="field">
+          <span>Data</span>
+          <input required={!isAndroid} type="date" value={form.date} onChange={event => changeField('date', event.target.value)} />
+        </label>
+      </div>
+    </fieldset>
+  );
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-[#f4f1eb] w-full max-w-3xl rounded-xl shadow-2xl max-h-[90vh] flex flex-col border border-[#d3c7b8]">
-        
-        {/* Cabeçalho do Modal */}
-        <div className="p-4 border-b border-[#d3c7b8] flex justify-between items-center bg-[#e8e2d4] rounded-t-xl">
-          <h2 className="font-bold text-[#4a3b2a] uppercase tracking-wide">
-            {initialData ? 'Editar Treino' : 'Novo Treino'}
-          </h2>
-          <button onClick={onClose} className="text-[#8c6b4f] hover:text-[#5c4d3c]">
-            <X size={20} />
+    <dialog
+      className="workout-dialog"
+      ref={dialogRef}
+      aria-labelledby="workout-editor-title"
+      onCancel={event => {
+        event.preventDefault();
+        close();
+      }}
+    >
+      <form className="workout-form" onSubmit={submit}>
+        <header className="dialog-header">
+          <div className="dialog-title">
+            <Dumbbell size={23} aria-hidden="true" />
+            <h2 id="workout-editor-title" tabIndex={-1}>{initialData ? 'Editar treino' : 'Registrar treino'}</h2>
+          </div>
+          <button className="icon-button dialog-close" type="button" onClick={close} disabled={isSaving} aria-label="Fechar registro">
+            <X size={24} aria-hidden="true" />
           </button>
-        </div>
+        </header>
+        <div className="dialog-content">
+          {!isAndroid && metadata}
 
-        {/* Corpo do Modal */}
-        <div className="p-6 overflow-y-auto flex-1">
-          <form id="workout-form" onSubmit={handleSubmit} className="space-y-6">
-            
-            {/* Inputs Principais (Atleta, Data, Nome do Treino) */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-              <div className="md:col-span-4">
-                <label className="block text-xs font-bold uppercase text-[#8c6b4f] mb-1">Data</label>
-                <input 
-                  required type="date" 
-                  className="w-full bg-white border border-[#d3c7b8] rounded p-2 text-[#4a3b2a] focus:outline-none focus:border-[#8c6b4f]"
-                  value={formData.date}
-                  onChange={e => setFormData({...formData, date: e.target.value})}
-                />
-              </div>
-              <div className="md:col-span-8">
-                <label className="block text-xs font-bold uppercase text-[#8c6b4f] mb-1">Nome do Atleta</label>
-                <input 
-                  required type="text" placeholder="Ex: João Silva"
-                  className="w-full bg-white border border-[#d3c7b8] rounded p-2 text-[#4a3b2a] focus:outline-none focus:border-[#8c6b4f]"
-                  value={formData.athlete}
-                  onChange={e => setFormData({...formData, athlete: e.target.value})}
-                />
-              </div>
-              <div className="md:col-span-12">
-                <label className="block text-xs font-bold uppercase text-[#8c6b4f] mb-1">Nome do Treino</label>
-                <input 
-                  required type="text" placeholder="Ex: Treino A - Peito"
-                  className="w-full bg-white border border-[#d3c7b8] rounded p-2 text-[#4a3b2a] focus:outline-none focus:border-[#8c6b4f]"
-                  value={formData.workoutName}
-                  onChange={e => setFormData({...formData, workoutName: e.target.value})}
-                />
-              </div>
-            </div>
+          <fieldset className="editor-exercises" disabled={isSaving}>
+            <legend>Exercícios e séries</legend>
+            {form.exercises.map((exercise, exerciseIndex) => {
+              const lastSet = exercise.sets.at(-1);
+              const canRemoveExercise = Boolean(initialData) || form.exercises.length > 1;
 
-            {/* Seção de Exercícios */}
-            <div>
-              <div className="flex justify-between items-center mb-4 border-b border-[#d3c7b8] pb-2">
-                <label className="text-sm font-bold uppercase text-[#4a3b2a]">Exercícios do Treino</label>
-                <button 
-                  type="button" onClick={handleAddExercise}
-                  className="text-xs font-bold text-white bg-[#8c6b4f] hover:bg-[#6f543d] flex items-center gap-1 px-3 py-1.5 rounded transition-colors shadow-sm"
-                >
-                  <Plus size={14} /> Adicionar Exercício
-                </button>
-              </div>
-
-              <div className="space-y-6">
-                {formData.exercises.map((ex, exerciseIndex) => (
-                  <div key={exerciseIndex} className="bg-white p-4 rounded-lg border border-[#e4dacd] shadow-sm relative">
-                    
-                    {/* Cabeçalho do Exercício (Nome e Botão Remover) */}
-                    <div className="flex gap-3 mb-4">
-                      <div className="flex-1">
-                        <label className="block text-[10px] font-bold uppercase text-[#8c6b4f] mb-1">Exercício</label>
-                        <input 
-                          required placeholder="Nome do exercício (ex: Supino)"
-                          className="w-full bg-[#f9f9f9] border border-[#d3c7b8] rounded p-2 text-sm font-bold text-[#4a3b2a]" 
-                          value={ex.name}
-                          onChange={e => handleExerciseChange(exerciseIndex, 'name', e.target.value)}
-                        />
-                      </div>
-                      <button 
-                        type="button" onClick={() => removeExercise(exerciseIndex)}
-                        className="self-end mb-1 p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
-                        title="Remover Exercício"
-                      >
-                        <Trash2 size={18} />
+              return (
+                <fieldset key={exercise.key} className="editor-exercise">
+                  <legend className="sr-only">Exercício {exerciseIndex + 1}</legend>
+                  <div className="exercise-name">
+                    <label className="field">
+                      <span>Nome do exercício</span>
+                      <input id={`${exercise.key}-name`} required maxLength={100} pattern={'.*\\S.*'} value={exercise.name}
+                        placeholder="Ex. Supino reto"
+                        onChange={event => changeExercise(exercise.key, current => ({ ...current, name: event.target.value }))} />
+                    </label>
+                    {canRemoveExercise && (
+                      <button type="button" className="icon-button button-danger"
+                        aria-label={`Remover exercício ${exerciseIndex + 1}`} onClick={() => removeExercise(exercise.key, exerciseIndex)}>
+                        <Trash2 size={19} aria-hidden="true" />
                       </button>
+                    )}
+                  </div>
+                  {exercise.sets.length > 0 && (
+                    <div className="set-grid set-columns" aria-hidden="true">
+                      <span>Série</span>
+                      <span>Repetições</span>
+                      <span>Carga (kg)</span>
                     </div>
-
-                    {/* Lista de Séries */}
-                    <div className="bg-[#fdfbf7] rounded border border-[#e4dacd] p-3">
-                      <div className="flex justify-between items-center mb-2">
-                         <span className="text-xs font-bold uppercase text-[#8c6b4f]">Séries</span>
+                  )}
+                  {exercise.sets.map((set, index) => (
+                    <div className="set-grid set-row" key={set.key}>
+                      <span className="set-index" aria-hidden="true">{set.label}</span>
+                      <div className="rep-stepper" role="group" aria-label={`Série ${set.label}`}>
+                        <button className="rep-step" type="button" aria-label={`Diminuir repetições da série ${set.label}`}
+                          aria-disabled={(Number(set.rep) || 0) <= (set.minimumReps ?? 0)}
+                          onClick={() => stepReps(exercise, set, -1)}>
+                          <Minus size={20} aria-hidden="true" />
+                        </button>
+                        <input id={`${exercise.key}-${set.key}-rep`} aria-label={`Repetições da série ${set.label}`}
+                          type="number" min={set.minimumReps ?? 0} step="1" inputMode="numeric" required value={set.rep}
+                          onChange={event => changeSet(exercise, set.key, 'rep', event.target.value)} />
+                        <button id={`${exercise.key}-${set.key}-increment`} className="rep-step rep-increment" type="button"
+                          aria-label={`Aumentar repetições da série ${set.label}`} onClick={() => stepReps(exercise, set, 1)}>
+                          <Plus size={20} aria-hidden="true" />
+                        </button>
                       </div>
-                      
-                      {/* Cabeçalho da Tabela de Séries */}
-                      {ex.sets.length > 0 && (
-                        <div className="grid grid-cols-10 gap-2 mb-2 px-1 text-[10px] font-bold uppercase text-[#a89b8d]">
-                          <div className="col-span-1 text-center">#</div>
-                          <div className="col-span-4 text-center">Repetições</div>
-                          <div className="col-span-4 text-center">Carga (kg)</div>
-                          <div className="col-span-1"></div>
-                        </div>
+                      <input aria-label={`Carga em kg da série ${set.label}`} type="number" step="1" inputMode="numeric"
+                        placeholder="0" value={set.load}
+                        onChange={event => changeSet(exercise, set.key, 'load', event.target.value)}
+                      />
+                      {(initialData || exercise.sets.length > 1) && (
+                        <button type="button" className="icon-button button-danger" aria-label={`Remover série ${set.label}`}
+                          onClick={() => removeSet(exercise, index)}>
+                          <X size={19} aria-hidden="true" />
+                        </button>
                       )}
-
-                      <div className="space-y-2">
-                        {ex.sets.map((set, setIndex) => (
-                          <div key={setIndex} className="grid grid-cols-10 gap-2 items-center">
-                            {/* Número da Série */}
-                            <div className="col-span-1 flex justify-center">
-                              <span className="bg-[#e4dacd] text-[#5c4d3c] w-6 h-6 flex items-center justify-center rounded-full text-xs font-bold">
-                                {set.label}
-                              </span>
-                            </div>
-                            
-                            {/* Input Repetições */}
-                            <div className="col-span-4">
-                              <input 
-                                type="number" placeholder="Reps"
-                                className="w-full bg-white border border-[#d3c7b8] rounded p-1.5 text-center text-sm"
-                                value={set.rep}
-                                onChange={e => handleSetChange(exerciseIndex, setIndex, 'rep', e.target.value)}
-                              />
-                            </div>
-
-                            {/* Input Carga */}
-                            <div className="col-span-4 relative">
-                              <input 
-                                type="number" placeholder="Kg"
-                                className="w-full bg-white border border-[#d3c7b8] rounded p-1.5 text-center text-sm"
-                                value={set.load}
-                                onChange={e => handleSetChange(exerciseIndex, setIndex, 'load', e.target.value)}
-                              />
-                            </div>
-
-                            {/* Botão Remover Série */}
-                            <div className="col-span-1 flex justify-center">
-                              <button 
-                                type="button" onClick={() => handleRemoveSet(exerciseIndex, setIndex)}
-                                className="text-gray-400 hover:text-red-500 transition-colors"
-                              >
-                                <X size={16} />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* Botão Adicionar Série */}
-                      <button 
-                        type="button" onClick={() => handleAddSet(exerciseIndex)}
-                        className="mt-3 w-full py-1.5 border border-dashed border-[#d3c7b8] text-[#8c6b4f] text-xs font-bold uppercase rounded hover:bg-[#efeadd] transition-colors flex items-center justify-center gap-2"
-                      >
-                        <Plus size={14} /> Nova Série
+                    </div>
+                  ))}
+                  <div className="set-actions">
+                    <button id={`${exercise.key}-add-set`} className="button button-secondary" type="button" onClick={() => addSet(exercise)}>
+                      <Plus size={17} aria-hidden="true" /> Adicionar série
+                    </button>
+                    {lastSet && lastSet.rep !== '' && (
+                      <button className="button button-secondary" type="button" onClick={() => addSet(exercise, lastSet)}>
+                        <Copy size={16} aria-hidden="true" /> Repetir série
                       </button>
-                    </div>
-
-                    {/* Total do Exercício (Apenas Visual) */}
-                    <div className="mt-2 text-right">
-                       <span className="text-[10px] font-bold text-[#8c6b4f] uppercase mr-2">Volume Total do Exercício:</span>
-                       <span className="text-sm font-bold text-[#4a3b2a]">{ex.totalExerciseLoad || 0} kg</span>
-                    </div>
-
+                    )}
                   </div>
-                ))}
+                </fieldset>
+              );
+            })}
+            <button id="add-exercise" className="button button-add-exercise" type="button" onClick={addExercise}>
+              <Plus size={20} aria-hidden="true" /> Adicionar exercício
+            </button>
+          </fieldset>
 
-                {formData.exercises.length === 0 && (
-                  <div className="text-center py-8 text-gray-400 text-sm bg-[#f9f9f9] rounded border border-dashed border-[#d3c7b8]">
-                    Nenhum exercício adicionado.
-                  </div>
-                )}
-              </div>
-            </div>
-
-          </form>
+          {isAndroid && (
+            <details className="workout-metadata">
+              <summary className="metadata-toggle">Dados do treino <ChevronDown size={18} aria-hidden="true" /></summary>
+              {metadata}
+            </details>
+          )}
+          {!initialData && isDirty && (
+            <button type="button" className="button button-danger discard-button" disabled={isSaving} onClick={discardDraft}>
+              <Trash2 size={16} aria-hidden="true" /> Descartar rascunho
+            </button>
+          )}
         </div>
-
-        {/* Modal Footer */}
-        <div className="p-4 border-t border-[#d3c7b8] bg-[#f4f1eb] rounded-b-xl flex justify-end gap-3">
-          <button 
-            type="button" onClick={onClose}
-            className="px-4 py-2 text-[#5c4d3c] font-bold text-sm hover:bg-[#e6dfd1] rounded transition-colors"
-          >
-            Cancelar
-          </button>
-          <button 
-            form="workout-form" type="submit"
-            className="bg-[#4a3b2a] text-[#f4f1eb] px-6 py-2 rounded font-bold text-sm hover:bg-[#2c2319] flex items-center gap-2 shadow-lg transition-transform active:scale-95"
-          >
-            <Save size={16} /> Salvar Ficha
-          </button>
-        </div>
-      </div>
-    </div>
+        <footer className="dialog-footer">
+          {storageError && <p className="form-error" role="status">Não foi possível guardar o rascunho neste dispositivo.</p>}
+          {saveError && <p className="form-error" role="alert">{saveError}</p>}
+          <div className="dialog-footer-actions">
+            <span className="series-total" aria-live="polite">
+              <strong>{formatNumber(totalReps)} {totalReps === 1 ? 'rep' : 'reps'}</strong>
+              <span>{formatNumber(totalSets)} {totalSets === 1 ? 'série' : 'séries'}</span>
+            </span>
+            <button type="submit" className="button button-primary" aria-disabled={isSaving}>
+              <Check size={20} aria-hidden="true" /> {isSaving ? 'Salvando…' : 'Salvar treino'}
+            </button>
+          </div>
+        </footer>
+      </form>
+    </dialog>
   );
 }

@@ -1,184 +1,265 @@
-import React, { useState, useEffect} from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ClipboardList, Dumbbell, Plus, RotateCcw } from 'lucide-react';
 import { Header } from './components/header';
 import { Pagination } from './components/pagination';
 import { WorkoutRow } from './components/workoutRow';
 import { AddWorkoutModal } from './components/addWorkoutModal';
+import { formatDateForDisplay, formatNumber, todayForInput } from './data/workoutFormat';
+import { deleteWorkout, isAndroid, listWorkouts, saveWorkout, writeDraft } from './data/workoutStore';
+import './App.css';
 
-export default function BuildUpApp() {
+const itemsPerPage = 10;
+
+export default function BuildUpApp({ initialDraft }) {
+  const [query, setQuery] = useState({ page: 1 });
+  const [result, setResult] = useState(null);
+  const [latest, setLatest] = useState(null);
+  const [draft, setDraft] = useState(initialDraft);
+  const [editor, setEditor] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
-  const [editingWorkout, setEditingWorkout] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const registerButton = useRef(null);
+  const mobileRegisterButton = useRef(null);
+  const { page } = query;
+  const isLoading = result?.query !== query;
+  const latestIsCurrent = page !== 1 || (!isLoading && !result?.error);
+  const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / itemsPerPage));
 
-  const [workouts, setWorkouts] = useState([]);
-    // Estado para controlar se o modal está visível ou não
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
 
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-
-  const itemsPerPage = 10;
-
-
-  const fetchWorkouts = async (page) =>{
-    try{
-      const response = await fetch(`http://127.0.0.1:8000/workouts?page=${page}&limit=${itemsPerPage}`);
-      const data = await response.json();
-      setWorkouts(data.data);
-      const calculatedTotalPages = Math.ceil(data.total / itemsPerPage);
-      setTotalPages(calculatedTotalPages)
-    } catch(error){
-      console.error("Erro ao buscar treinos.", error);
-    }
-  };
-
-  useEffect(() => { 
-    fetchWorkouts(currentPage);
-  }, [currentPage]);
-
-  const goToNextPage = () => { 
-    if( currentPage  < totalPages) setCurrentPage(curr => curr+1)
-  }
-
-  const goToPrevPage = () => {
-    if(currentPage > 1 ) setCurrentPage(curr => curr-1)
-  }
-
-
-  const toggleRow = (id) => {
-    setExpandedId(expandedId === id ? null : id);
-  };
-  const openModal = () => {
-    setEditingWorkout(null);
-
-    setIsModalOpen(true);
-  };
-
-  const openEditModal = (workout) => {
-    setEditingWorkout(workout);
-    setIsModalOpen(true);
-  };
-
-  const closeModal = () => {
-    setIsModalOpen(false);
-    setEditingWorkout(null);
-    
-  };
-
-  const handleSaveWorkout = async (newWorkoutData) => {
-    try{
-      if(editingWorkout){
-      const response = await fetch(`http://127.0.0.1:8000/workouts/${editingWorkout.id}`, { 
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(newWorkoutData)
-      });
-
-      if(response.ok){
-        fetchWorkouts(currentPage);
+    async function loadHistory() {
+      try {
+        const { data, total } = await listWorkouts(query.page, itemsPerPage, controller.signal);
+        if (controller.signal.aborted) return;
+        const lastPage = Math.max(1, Math.ceil(total / itemsPerPage));
+        if (query.page > lastPage) {
+          setQuery({ page: lastPage });
+          return;
+        }
+        if (query.page === 1) setLatest(data[0] ?? null);
+        setResult({ query, workouts: data, total });
+      } catch {
+        if (!controller.signal.aborted) setResult({ query, error: true });
       }
     }
-    else{
-      const response = await fetch(`http://127.0.0.1:8000/workouts`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(newWorkoutData)
-    }
-  )
-      if(response.ok){
-        // Volta para a primeira página ao criar um novo, para ver o item recente
-        setCurrentPage(1);
-        fetchWorkouts(1);
-      }
-    }
-    closeModal();
-  } catch(error){
-    console.error("Erro ao salvar treino.", error);
-    alert("Erro ao conectar ao servidor");
-  }
-};
 
-const handleDeleteWorkout = async (id) => {
-  if(confirm("Tem certeza que deseja deletar este treino permanentemente?")){
-    try{
-      const response = await fetch(`http://127.0.0.1:8000/workouts/${id}`, {
-          method: 'DELETE',
-        });
-      if(response.ok){  
-        fetchWorkouts(currentPage);
-        setExpandedId(null);
+    loadHistory();
+    return () => controller.abort();
+  }, [query]);
+
+  async function saveDraft(value) {
+    if (value) setDraft(value);
+    try {
+      await writeDraft(value);
+      if (!value) setDraft(null);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function openRegistration() {
+    setEditor({ initialDraft: draft, athlete: latest?.athlete });
+  }
+
+  async function repeatLatest() {
+    const repeated = {
+      date: todayForInput(),
+      athlete: latest.athlete,
+      workoutName: latest.workoutName,
+      exercises: latest.exercises.map(exercise => ({
+        ...exercise,
+        sets: exercise.sets.length ? exercise.sets : [{ label: '1', rep: '', load: '' }],
+      })),
+    };
+    const stored = await saveDraft(repeated);
+    setEditor({ initialDraft: repeated, storageError: !stored });
+  }
+
+  function closeEditor() {
+    setEditor(null);
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        const mobileButton = mobileRegisterButton.current;
+        if (mobileButton?.getClientRects().length) mobileButton.focus();
+        else registerButton.current?.focus();
       }
-    else{
-      alert("Erro ao excluir o treino.");
+    });
+  }
+
+  async function handleSaveWorkout(data) {
+    const edited = editor.initialData;
+    await saveWorkout(data, edited?.id);
+
+    if (!edited) {
+      setDraft(null);
+      if (!isAndroid) await saveDraft(null);
+    }
+    setNotice({ text: edited ? 'Treino atualizado.' : 'Treino salvo no histórico.' });
+    setQuery(current => ({ page: edited ? current.page : 1 }));
+    if (!edited) setExpandedId(null);
+    closeEditor();
+  }
+
+  async function handleDeleteWorkout(id) {
+    if (deletingId !== null || !window.confirm('Excluir este treino do histórico?')) return;
+    setDeletingId(id);
+    try {
+      await deleteWorkout(id);
+      setExpandedId(null);
+      setNotice({ text: 'Treino excluído.' });
+      setQuery(current => ({ page: current.page }));
+    } catch {
+      setNotice({ text: 'Não foi possível excluir o treino. Tente novamente.', error: true });
+    } finally {
+      setDeletingId(null);
     }
   }
-    catch(error){
-      console.error("Erro ao excluir:", error);
-    }
+
+  function goToPage(nextPage) {
+    setExpandedId(null);
+    setQuery({ page: nextPage });
+    document.getElementById('historico').focus();
   }
-};  
 
   return (
-      <div className="min-h-screen w-full bg-[#fdfbf7] text-[#4a3b2a] flex flex-col font-sans">
-        <div className="flex-1 w-full p-4 md:p-8 flex flex-col">
-          
-          <Header ondAddWorkout={openModal} />
-
-          <div className="flex-1 w-full bg-[#fffefc] border-2 border-[#d3c7b8] rounded-xl overflow-hidden shadow-sm flex flex-col">
-            
-
-            {/* Cabeçalho Estático da Tabela */}
-            <div className="hidden md:grid grid-cols-12 bg-[#8c6b4f] text-white py-4 px-6 font-bold text-sm uppercase tracking-wider items-center">
-              <div className="col-span-2">Data</div>
-              <div className="col-span-3">Atleta</div>
-              <div className="col-span-3">Treino</div>
-              <div className="col-span-2">Carga Total</div>
-              <div className="col-span-1 text-center">Vol.</div>
-              <div className="col-span-1 text-center">Ver</div>
+    <>
+      <a className="skip-link" href="#historico">Pular para o histórico</a>
+      <Header />
+      <main className="shell dashboard" id="inicio">
+        <section className="hero" aria-labelledby="hero-title">
+          <div className="hero-art" aria-hidden="true" />
+          <div className="hero-copy">
+            <h1 id="hero-title">Diário de<br />treino<span>.</span></h1>
+            <p>Registre séries, repetições e cargas a cada treino.</p>
+            <div className="hero-actions">
+              <button ref={registerButton} className="button button-primary hero-action" onClick={openRegistration}>
+                <Plus size={22} aria-hidden="true" />
+                {draft ? 'Continuar registro' : 'Registrar treino'}
+                <ArrowRight className="hero-action-arrow" size={19} aria-hidden="true" />
+              </button>
+              {!draft && latestIsCurrent && latest?.exercises.length > 0 && (
+                <button className="button hero-repeat" onClick={repeatLatest}>
+                  <RotateCcw size={17} aria-hidden="true" /> Repetir último treino
+                </button>
+              )}
             </div>
-
-            {/* Cabeçalho Mobile */}
-            <div className="md:hidden bg-[#8c6b4f] text-white py-3 px-4 font-bold text-sm uppercase text-center">
-              Histórico de Treinos
-            </div>
-
-            {/* Loop de Linhas */}
-            <div className="flex-1 overflow-y-auto w-full">
-              <div className="divide-y divide-[#d3c7b8]">
-                {workouts.length === 0 ? (<p className="text-center p-10 text-gray-500">Nenhum treino encontrado. Adicione o primeiro!</p>
-                ):(
-                  workouts.map((workout) =>
-                  <WorkoutRow 
-                    key={workout.id}
-                    workout={workout}
-                    isOpen={expandedId === workout.id}
-                    onToggle={toggleRow}
-                    onEdit={openEditModal}
-                    onDelete={handleDeleteWorkout}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {workouts.length > 0 && (
-            <Pagination 
-              currentPage={currentPage}
-              totalPages={totalPages}
-              onNext={goToNextPage}
-              onPrevious={goToPrevPage}/>
-            )}
-
-            {isModalOpen && (
-        <AddWorkoutModal 
-          onClose={closeModal} 
-          onSave={handleSaveWorkout}
-          initialData={editingWorkout}
-        />  
-      )}
           </div>
+        </section>
+
+        <div className={notice?.error ? 'notice notice-error' : 'notice'} role="status">{notice?.text}</div>
+        <div className="dashboard-grid">
+          <section id="historico" tabIndex={-1} className="history" aria-labelledby="history-title">
+            <div className="section-heading">
+              <h2 id="history-title">Histórico de treinos</h2>
+              {result?.total !== undefined && (
+                <span className="record-count">
+                  {formatNumber(result.total)} {result.total === 1 ? 'treino' : 'treinos'}
+                </span>
+              )}
+            </div>
+            <div className="history-panel" aria-busy={isLoading}>
+              {isLoading ? (
+                <p className="history-state" role="status">Carregando histórico…</p>
+              ) : result.error ? (
+                <div className="history-state">
+                  <strong>Não foi possível carregar o histórico.</strong>
+                  <button className="button button-secondary" onClick={() => setQuery({ page })}>
+                    <RotateCcw size={16} aria-hidden="true" /> Tentar novamente
+                  </button>
+                </div>
+              ) : result.workouts.length === 0 ? (
+                <div className="history-state">
+                  <ClipboardList size={30} aria-hidden="true" />
+                  <strong>Nenhum treino registrado</strong>
+                  <button className="button button-secondary" onClick={openRegistration}>
+                    <Plus size={18} aria-hidden="true" /> {draft ? 'Continuar registro' : 'Registrar primeiro treino'}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="history-columns history-grid" aria-hidden="true">
+                    <span>Treino / Atleta</span>
+                    <span>Data</span>
+                    <span>Séries</span>
+                    <span>Reps</span>
+                  </div>
+                  {result.workouts.map(workout => (
+                    <WorkoutRow
+                      key={workout.id}
+                      workout={workout}
+                      isOpen={expandedId === workout.id}
+                      isDeleting={deletingId === workout.id}
+                      onToggle={() => setExpandedId(current => current === workout.id ? null : workout.id)}
+                      onEdit={() => setEditor({ initialData: workout })}
+                      onDelete={() => handleDeleteWorkout(workout.id)}
+                    />
+                  ))}
+                  {totalPages > 1 && (
+                    <Pagination
+                      currentPage={page}
+                      totalPages={totalPages}
+                      onNext={() => goToPage(page + 1)}
+                      onPrevious={() => goToPage(page - 1)}
+                    />
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+
+          <section className="latest" aria-labelledby="latest-title">
+            <div className="latest-heading">
+              <Dumbbell size={21} aria-hidden="true" />
+              <h2 id="latest-title">Último treino</h2>
+            </div>
+            {latest ? (
+              <div className="latest-body">
+                <p className="latest-date">{formatDateForDisplay(latest.date)}</p>
+                <h3>{latest.workoutName}</h3>
+                {latest.exercises.length > 0 && (
+                  <ul className="latest-exercises">
+                    {latest.exercises.slice(0, 3).map((exercise, index) => (
+                      <li key={index}>
+                        <span>{exercise.name}</span>
+                        <span>{exercise.sets.length} {exercise.sets.length === 1 ? 'série' : 'séries'}</span>
+                      </li>
+                    ))}
+                    {latest.exercises.length > 3 && (
+                      <li>+ {latest.exercises.length - 3} {latest.exercises.length === 4 ? 'exercício' : 'exercícios'}</li>
+                    )}
+                  </ul>
+                )}
+              </div>
+            ) : (
+              <p className="latest-body latest-empty">
+                {isLoading ? 'Buscando o último registro…' : result.error
+                  ? 'Último registro indisponível.' : 'Seu último treino registrado aparecerá aqui.'}
+              </p>
+            )}
+          </section>
         </div>
+      </main>
+
+      <div className="mobile-actions">
+        <button ref={mobileRegisterButton} className="button button-primary" type="button" onClick={openRegistration}>
+          <Plus size={23} aria-hidden="true" /> {draft ? 'Continuar treino' : 'Registrar treino'}
+        </button>
       </div>
+
+      {editor && (
+        <AddWorkoutModal
+          initialData={editor.initialData}
+          initialDraft={editor.initialDraft}
+          initialStorageError={editor.storageError}
+          athlete={editor.athlete}
+          onDraftChange={saveDraft}
+          onClose={closeEditor}
+          onSave={handleSaveWorkout}
+        />
+      )}
+    </>
   );
 }

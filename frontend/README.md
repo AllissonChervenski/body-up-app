@@ -15,3 +15,17 @@ The React Compiler is not enabled on this template because of its impact on dev 
 
 If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
 # body-up-app
+
+## Aplicativo Android
+
+O Body Up funciona offline no Android. Os treinos e o rascunho ficam armazenados no aparelho. A versão web continua usando sua API e tem histórico próprio.
+
+Para gerar o APK de teste, instale as dependências com `npm ci` e configure o JDK 21 e o SDK Android com API 36 e Android Build Tools. Com `JAVA_HOME` e `ANDROID_HOME` definidos, execute:
+
+```sh
+npm run android:apk
+```
+
+O arquivo gerado é `android/app/build/outputs/apk/debug/app-debug.apk`. Transfira-o para o aparelho e abra-o para instalar ou use `adb install -r android/app/build/outputs/apk/debug/app-debug.apk` com a depuração USB ativada. O APK usa a assinatura de depuração do Gradle.
+
+`npm run android:sync` recompila o frontend e copia os arquivos para o projeto `android/`, que também pode ser aberto no Android Studio.
