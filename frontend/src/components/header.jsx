@@ -1,6 +1,6 @@
-import { Dumbbell, List } from 'lucide-react';
+import { BarChart3, Dumbbell, Folder, List } from 'lucide-react';
 
-export function Header() {
+export function Header({ screen }) {
   return (
     <header className="topbar">
       <div className="shell topbar-inner">
@@ -9,7 +9,9 @@ export function Header() {
           <span>BODY<span className="wordmark-accent">UP</span></span>
         </a>
         <nav aria-label="Navegação principal">
-          <a className="nav-link" href="#historico"><List size={18} aria-hidden="true" /> Histórico</a>
+          <a className="nav-link" aria-current={screen === 'home' ? 'page' : undefined} href="#historico"><List size={18} aria-hidden="true" /> Histórico</a>
+          <a className="nav-link" aria-current={screen === 'library' ? 'page' : undefined} href="#meus-treinos"><Folder size={18} aria-hidden="true" /> Meus treinos</a>
+          <a className="nav-link" aria-current={screen === 'evolution' ? 'page' : undefined} href="#evolucao"><BarChart3 size={18} aria-hidden="true" /> Evolução</a>
         </nav>
       </div>
     </header>

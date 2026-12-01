@@ -29,3 +29,9 @@ npm run android:apk
 O arquivo gerado é `android/app/build/outputs/apk/debug/app-debug.apk`. Transfira-o para o aparelho e abra-o para instalar ou use `adb install -r android/app/build/outputs/apk/debug/app-debug.apk` com a depuração USB ativada. O APK usa a assinatura de depuração do Gradle.
 
 `npm run android:sync` recompila o frontend e copia os arquivos para o projeto `android/`, que também pode ser aberto no Android Studio.
+
+## Meus treinos e Evolução
+
+Em **Meus treinos**, crie fichas por atleta, classifique-as por metodologia e selecione quantos grupos musculares precisar. Ao importar uma ficha, os campos de execução começam vazios. Durante o treino, a referência é a última sessão daquele atleta com o mesmo nome de treino e exercício. A aba **Evolução** reúne o mesmo exercício de fichas diferentes.
+
+Na web, atualize o backend antes do frontend. Na primeira inicialização, a API acrescenta a biblioteca, os campos de classificação e esforço opcionais e amplia as cargas de inteiros para decimais no MySQL. Faça o backup habitual e inicialize uma instância da API com as permissões de criação e alteração de tabelas para executar essa etapa. O Android calcula as estatísticas no aparelho e conserva os registros ao instalar o APK atualizado sobre a versão anterior.

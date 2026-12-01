@@ -1,20 +1,74 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowRight, ClipboardList, Dumbbell, Plus, RotateCcw } from 'lucide-react';
 import { Header } from './components/header';
 import { Pagination } from './components/pagination';
 import { WorkoutRow } from './components/workoutRow';
+import { Evolution } from './components/evolution';
+import { TrainingLibrary } from './components/trainingLibrary';
+import { builtInExercises, builtInGroups, builtInMethods } from './data/catalog';
+import { nameKey, sameName } from './data/trainingStats';
 import { AddWorkoutModal } from './components/addWorkoutModal';
 import { formatDateForDisplay, formatNumber, todayForInput } from './data/workoutFormat';
-import { deleteWorkout, isAndroid, listWorkouts, saveWorkout, writeDraft } from './data/workoutStore';
+import { allWorkouts, deleteLibraryEntry, deleteWorkout, isAndroid, listWorkouts, readGoals, readLibrary, saveLibraryEntry, saveWorkout, writeDraft, writeGoal } from './data/workoutStore';
 import './App.css';
+import './training.css';
 
 const itemsPerPage = 10;
+
+function screenFromHash() {
+  if (window.location.hash === '#evolucao') return 'evolution';
+  if (window.location.hash === '#meus-treinos') return 'library';
+  return 'home';
+}
+
+function subscribeToScreen(onChange) {
+  window.addEventListener('hashchange', onChange);
+  return () => window.removeEventListener('hashchange', onChange);
+}
+
+function mergeLibrary(entries) {
+  const catalog = new Map();
+  const key = item => JSON.stringify([item.kind, nameKey(item.name)]);
+  const builtIn = [...builtInExercises,
+    ...builtInGroups.map(name => ({ kind: 'group', name })),
+    ...builtInMethods.map(name => ({ kind: 'method', name }))];
+  builtIn.forEach(item => catalog.set(key(item), { ...item, builtIn: true }));
+  entries.filter(item => item.kind !== 'template').forEach(item => {
+    const previous = catalog.get(key(item));
+    catalog.set(key(item), { ...previous, ...item, builtIn: Boolean(previous?.builtIn) });
+  });
+  const catalogEntries = [...catalog.values()];
+  const active = catalogEntries.filter(item => !item.archived);
+  return {
+    catalogEntries,
+    exercises: new Map(active.filter(item => item.kind === 'exercise').map(item => [nameKey(item.name), item])),
+    historyExercises: new Map(catalogEntries.filter(item => item.kind === 'exercise').map(item => [nameKey(item.name), item])),
+    groups: active.filter(item => item.kind === 'group').map(item => item.name),
+    methods: active.filter(item => item.kind === 'method').map(item => item.name),
+    templates: entries.filter(entry => entry.kind === 'template'),
+  };
+}
+
+function emptySeries(count) {
+  return Array.from({ length: count || 1 }, (_, index) => ({ label: String(index + 1), rep: '', load: '' }));
+}
 
 export default function BuildUpApp({ initialDraft }) {
   const [query, setQuery] = useState({ page: 1 });
   const [result, setResult] = useState(null);
   const [latest, setLatest] = useState(null);
   const [draft, setDraft] = useState(initialDraft);
+  const screen = useSyncExternalStore(subscribeToScreen, screenFromHash);
+  const [entries, setEntries] = useState([]);
+  const [libraryStatus, setLibraryStatus] = useState('loading');
+  const [libraryAttempt, setLibraryAttempt] = useState(0);
+  const [analysisHistory, setAnalysisHistory] = useState(null);
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const [goals, setGoals] = useState({});
+  const [templateOffer, setTemplateOffer] = useState(null);
+  const [templateError, setTemplateError] = useState('');
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const library = mergeLibrary(entries);
   const [editor, setEditor] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
@@ -49,6 +103,79 @@ export default function BuildUpApp({ initialDraft }) {
     return () => controller.abort();
   }, [query]);
 
+  const needsAnalysis = screen === 'evolution' || !!editor;
+  const analysisResult = analysisHistory?.revision === historyRevision ? analysisHistory : null;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    readLibrary(controller.signal).then(data => {
+      if (controller.signal.aborted) return;
+      setEntries(data);
+      setLibraryStatus('ready');
+    }).catch(() => {
+      if (!controller.signal.aborted) setLibraryStatus('error');
+    });
+    return () => controller.abort();
+  }, [libraryAttempt]);
+
+  useEffect(() => {
+    let active = true;
+    readGoals().then(data => { if (active) setGoals(data); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!needsAnalysis || analysisResult) return;
+    const controller = new AbortController();
+    allWorkouts(controller.signal).then(data => {
+      if (!controller.signal.aborted) setAnalysisHistory({ data, revision: historyRevision });
+    }).catch(() => {
+      if (!controller.signal.aborted) setAnalysisHistory({ error: true, revision: historyRevision });
+    });
+    return () => controller.abort();
+  }, [needsAnalysis, historyRevision, analysisResult]);
+
+  async function saveEntry(entry) {
+    const saved = await saveLibraryEntry(entry);
+    setEntries(current => [...current.filter(item => item.id !== saved.id), saved]);
+    return saved;
+  }
+
+  async function removeEntry(entry) {
+    if (entry.builtIn && !entry.archived) {
+      const { builtIn: _builtIn, ...record } = entry;
+      await saveEntry({ ...record, archived: true });
+      return;
+    }
+    await deleteLibraryEntry(entry.id);
+    setEntries(current => current.filter(item => item.id !== entry.id));
+  }
+
+  async function saveGoal(key, value) {
+    await writeGoal(key, value);
+    setGoals(current => ({ ...current, [key]: value }));
+  }
+
+  async function saveOfferedTemplate() {
+    if (templateSaving) return;
+    const workout = templateOffer;
+    const previous = library.templates.find(item => sameName(item.athlete, workout.athlete) && sameName(item.name, workout.workoutName));
+    if (previous && !window.confirm('Atualizar a ficha existente com a estrutura deste treino?')) return;
+    setTemplateSaving(true);
+    setTemplateError('');
+    try {
+      await saveEntry({ kind: 'template', id: previous?.id, name: workout.workoutName, athlete: workout.athlete,
+        groups: workout.groups, methodology: workout.methodology, archived: false,
+        exercises: workout.templateExercises });
+      setTemplateOffer(null);
+      setNotice({ text: 'Ficha salva em Meus treinos.' });
+    } catch (error) {
+      setTemplateError(error.status === 409 ? 'Já existe uma ficha com esse nome. Atualize a biblioteca e tente novamente.' : 'Falha ao salvar a ficha. O treino está salvo no histórico.');
+    } finally {
+      setTemplateSaving(false);
+    }
+  }
+
   async function saveDraft(value) {
     if (value) setDraft(value);
     try {
@@ -64,14 +191,27 @@ export default function BuildUpApp({ initialDraft }) {
     setEditor({ initialDraft: draft, athlete: latest?.athlete });
   }
 
+  async function importTemplate(template) {
+    if (draft && !window.confirm('Trocar o rascunho atual por esta ficha?')) return;
+    const imported = {
+      date: todayForInput(), athlete: template.athlete, workoutName: template.name, fromTemplate: true,
+      groups: template.groups, methodology: template.methodology,
+      exercises: template.exercises.map(exercise => ({ ...exercise, sets: emptySeries(exercise.sets) })),
+    };
+    const stored = await saveDraft(imported);
+    setEditor({ initialDraft: imported, storageError: !stored });
+  }
+
   async function repeatLatest() {
     const repeated = {
       date: todayForInput(),
       athlete: latest.athlete,
       workoutName: latest.workoutName,
+      groups: latest.groups,
+      methodology: latest.methodology,
       exercises: latest.exercises.map(exercise => ({
         ...exercise,
-        sets: exercise.sets.length ? exercise.sets : [{ label: '1', rep: '', load: '' }],
+        sets: exercise.sets.length ? exercise.sets.map(({ label, rep, load }) => ({ label, rep, load })) : emptySeries(1),
       })),
     };
     const stored = await saveDraft(repeated);
@@ -91,12 +231,15 @@ export default function BuildUpApp({ initialDraft }) {
 
   async function handleSaveWorkout(data) {
     const edited = editor.initialData;
-    await saveWorkout(data, edited?.id);
+    const { fromTemplate, templateExercises, ...record } = data;
+    await saveWorkout(record, edited?.id);
 
     if (!edited) {
       setDraft(null);
       if (!isAndroid) await saveDraft(null);
     }
+    if (!edited && !fromTemplate && data.exercises.length) { setTemplateOffer({ ...record, templateExercises }); setTemplateError(''); }
+    setHistoryRevision(current => current + 1);
     setNotice({ text: edited ? 'Treino atualizado.' : 'Treino salvo no histórico.' });
     setQuery(current => ({ page: edited ? current.page : 1 }));
     if (!edited) setExpandedId(null);
@@ -109,6 +252,7 @@ export default function BuildUpApp({ initialDraft }) {
     try {
       await deleteWorkout(id);
       setExpandedId(null);
+      setHistoryRevision(current => current + 1);
       setNotice({ text: 'Treino excluído.' });
       setQuery(current => ({ page: current.page }));
     } catch {
@@ -126,9 +270,29 @@ export default function BuildUpApp({ initialDraft }) {
 
   return (
     <>
-      <a className="skip-link" href="#historico">Pular para o histórico</a>
-      <Header />
-      <main className="shell dashboard" id="inicio">
+      <a className="skip-link" href={screen === 'home' ? '#historico' : screen === 'library' ? '#meus-treinos' : '#evolucao'}>Pular para o conteúdo</a>
+      <Header screen={screen} />
+      <main className="shell dashboard" id="inicio" tabIndex={-1}>
+        {screen !== 'home' && <div className={notice?.error ? 'notice notice-error' : 'notice'} role="status">{notice?.text}</div>}
+        {templateOffer && <section className="training-panel training-form template-offer" aria-label="Salvar ficha">
+          <p>O treino <strong>{templateOffer.workoutName}</strong> foi salvo. Quer reutilizar sua estrutura?</p>
+          <div className="training-inline">
+            <button className="button button-primary" type="button" onClick={saveOfferedTemplate} disabled={templateSaving}>Salvar como ficha</button>
+            <button className="button button-secondary" type="button" onClick={() => setTemplateOffer(null)} disabled={templateSaving}>Só manter no histórico</button>
+          </div>
+          {templateError && <p role="alert" className="form-error">{templateError}</p>}
+        </section>}
+        {screen === 'library' && <>
+          {libraryStatus === 'error' && <button className="button button-secondary" type="button" onClick={() => setLibraryAttempt(current => current + 1)}>Recarregar biblioteca</button>}
+          <TrainingLibrary library={library} onSave={saveEntry} onRemove={removeEntry} onImport={importTemplate} initialAthlete={latest?.athlete} />
+        </>}
+        {screen === 'evolution' && (analysisResult?.data
+          ? <Evolution history={analysisResult.data} library={library} goals={goals} onGoal={saveGoal} />
+          : <section className="training-panel training-form"><h1>Evolução</h1>
+            <p role="status">{analysisResult?.error ? 'Não foi possível consultar o histórico.' : 'Carregando histórico para análise…'}</p>
+            {analysisResult?.error && <button className="button button-secondary" type="button" onClick={() => setHistoryRevision(current => current + 1)}>Tentar novamente</button>}
+          </section>)}
+        {screen === 'home' && <>
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero-art" aria-hidden="true" />
           <div className="hero-copy">
@@ -241,6 +405,7 @@ export default function BuildUpApp({ initialDraft }) {
             )}
           </section>
         </div>
+        </>}
       </main>
 
       <div className="mobile-actions">
@@ -255,6 +420,14 @@ export default function BuildUpApp({ initialDraft }) {
           initialDraft={editor.initialDraft}
           initialStorageError={editor.storageError}
           athlete={editor.athlete}
+          library={library}
+          goals={goals}
+          history={analysisResult?.data}
+          historyError={analysisResult?.error}
+          onRetryHistory={() => setHistoryRevision(current => current + 1)}
+          onSaveEntry={saveEntry}
+          libraryStatus={libraryStatus}
+          onRetryLibrary={() => setLibraryAttempt(current => current + 1)}
           onDraftChange={saveDraft}
           onClose={closeEditor}
           onSave={handleSaveWorkout}

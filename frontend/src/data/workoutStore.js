@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { nameKey, sameName } from './trainingStats';
 
 export const isAndroid = Capacitor.getPlatform() === 'android';
 
@@ -28,9 +29,13 @@ function updateJournal(update) {
   return write;
 }
 
-async function requestWorkouts(path, options) {
-  const response = await fetch(`${apiUrl}/workouts${path}`, options);
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+async function request(path, options) {
+  const response = await fetch(`${apiUrl}${path}`, options);
+  if (!response.ok) {
+    const error = new Error(`HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
   return response;
 }
 
@@ -59,7 +64,7 @@ export async function listWorkouts(page, limit, signal) {
     return { data: workouts.slice(start, start + limit), total: workouts.length };
   }
 
-  const response = await requestWorkouts(`?page=${page}&limit=${limit}`, { signal });
+  const response = await request(`/workouts?page=${page}&limit=${limit}`, { signal });
   return response.json();
 }
 
@@ -68,7 +73,7 @@ export function saveWorkout(data, id) {
     return updateJournal(current => {
       if (id == null) {
         const workout = { ...data, id: crypto.randomUUID() };
-        return { workouts: [workout, ...current.workouts], draft: null };
+        return { ...current, workouts: [workout, ...current.workouts], draft: null };
       }
 
       if (!current.workouts.some(workout => workout.id === id)) throw new Error('Treino não encontrado');
@@ -79,7 +84,7 @@ export function saveWorkout(data, id) {
     });
   }
 
-  return requestWorkouts(id == null ? '' : `/${id}`, {
+  return request(id == null ? '/workouts' : `/workouts/${id}`, {
     method: id == null ? 'POST' : 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
@@ -94,5 +99,75 @@ export function deleteWorkout(id) {
     }));
   }
 
-  return requestWorkouts(`/${id}`, { method: 'DELETE' });
+  return request(`/workouts/${id}`, { method: 'DELETE' });
+}
+
+export async function allWorkouts(signal) {
+  if (isAndroid) {
+    await pending;
+    return (await readJournal()).workouts;
+  }
+  const history = new Map();
+  for (let page = 1; ; page += 1) {
+    const result = await listWorkouts(page, 100, signal);
+    result.data.forEach(workout => history.set(workout.id, workout));
+    if (!result.data.length || page * 100 >= result.total) return [...history.values()];
+  }
+}
+
+export async function readLibrary(signal) {
+  if (isAndroid) {
+    await pending;
+    return (await readJournal()).library ?? [];
+  }
+  return (await request('/library', { signal })).json();
+}
+
+export async function saveLibraryEntry(entry) {
+  if (isAndroid) {
+    const id = entry.id ?? crypto.randomUUID();
+    const saved = { ...entry, id };
+    await updateJournal(current => {
+      const library = current.library ?? [];
+      const duplicate = library.some(other => other.id !== id && other.kind === entry.kind
+        && sameName(other.name, entry.name) && (entry.kind !== 'template' || sameName(other.athlete, entry.athlete)));
+      if (duplicate) throw Object.assign(new Error('Nome duplicado'), { status: 409 });
+      return { ...current, library: [...library.filter(other => other.id !== id), saved] };
+    });
+    return saved;
+  }
+  return (await request(entry.id ? `/library/${entry.id}` : '/library', {
+    method: entry.id ? 'PUT' : 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(entry),
+  })).json();
+}
+
+export async function deleteLibraryEntry(id) {
+  if (isAndroid) {
+    await updateJournal(current => ({ ...current, library: (current.library ?? []).filter(item => item.id !== id) }));
+    return;
+  }
+  await request(`/library/${id}`, { method: 'DELETE' });
+}
+
+export function goalKey(athlete, exercise) {
+  return JSON.stringify([nameKey(athlete), nameKey(exercise)]);
+}
+
+export async function readGoals() {
+  if (isAndroid) return (await readJournal()).goals ?? {};
+  try {
+    return JSON.parse(localStorage.getItem('body-up.goals')) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export async function writeGoal(key, goal) {
+  if (isAndroid) {
+    await updateJournal(current => ({ ...current, goals: { ...current.goals, [key]: goal } }));
+  } else {
+    localStorage.setItem('body-up.goals', JSON.stringify({ ...await readGoals(), [key]: goal }));
+  }
 }

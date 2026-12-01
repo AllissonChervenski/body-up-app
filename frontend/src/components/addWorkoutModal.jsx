@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { App as AndroidApp } from '@capacitor/app';
 import { Check, ChevronDown, Copy, Dumbbell, Minus, Plus, Trash2, X } from 'lucide-react';
 import { countReps, formatDateForDisplay, formatDateForInput, formatNumber, todayForInput } from '../data/workoutFormat';
-import { isAndroid } from '../data/workoutStore';
+import { goalKey, isAndroid } from '../data/workoutStore';
+import { exerciseSeriesIndex, lastExerciseSession, lastMatchingSession, liveProgression, nameKey, roundLoad, sameName, setVolume } from '../data/trainingStats';
+import { exerciseOptions, matchesSearch, searchKey } from '../data/catalog';
+import { SearchableName } from './searchableName';
+import { ExerciseCard } from './exerciseCard';
+import { ExerciseCreation, GroupFields, SelectField, TemplatePicker } from './trainingLibrary';
+import { AdjustmentGuide, RestSuggestion, RestTimer, SeriesComparison } from './sessionInsights';
 
 function createForm(workout, athlete) {
   if (workout) {
@@ -10,14 +16,21 @@ function createForm(workout, athlete) {
       date: formatDateForInput(workout.date),
       athlete: workout.athlete,
       workoutName: workout.workoutName,
+      groups: workout.groups ?? [],
+      methodology: workout.methodology ?? null,
+      timer: workout.timer ?? null,
+      fromTemplate: workout.fromTemplate ?? false,
       exercises: workout.exercises.map((exercise, index) => ({
         key: `exercise-${index}`,
         name: exercise.name,
+        groups: exercise.groups ?? [],
         sets: exercise.sets.map((set, index) => ({
           key: `set-${index}`,
           label: set.label,
           rep: String(set.rep ?? ''),
           load: String(set.load ?? ''),
+          effort: set.effort ?? null,
+          completed: set.completed ?? false,
           minimumReps: Math.min(0, Number(set.rep) || 0),
         })),
       })),
@@ -28,6 +41,10 @@ function createForm(workout, athlete) {
     date: todayForInput(),
     athlete: athlete ?? '',
     workoutName: '',
+    groups: [],
+    methodology: null,
+    timer: null,
+    fromTemplate: false,
     exercises: [{
       key: 'exercise-0',
       name: '',
@@ -36,26 +53,35 @@ function createForm(workout, athlete) {
   };
 }
 
-function serializeWorkout(form) {
-  const exercises = form.exercises.map(exercise => {
-    const sets = exercise.sets.map(set => ({
+function serializeWorkout(form, catalog, editing) {
+  const exercises = form.exercises.filter(exercise => exercise.name.trim()).map(exercise => {
+    const sets = exercise.sets.filter(set => set.rep !== '').map(set => ({
       label: set.label,
       rep: Number(set.rep),
-      load: Number(set.load),
+      load: roundLoad(Number(set.load)),
+      effort: set.effort ?? null,
     }));
     return {
       name: exercise.name.trim(),
       sets,
-      totalExerciseLoad: sets.reduce((total, set) => total + set.rep * set.load, 0),
+      groups: exercise.groups?.length ? exercise.groups : catalog.get(nameKey(exercise.name))?.groups ?? [],
+      totalExerciseLoad: roundLoad(sets.reduce((total, set) => total + setVolume(set), 0)),
     };
-  });
+  }).filter(exercise => editing || exercise.sets.length);
   return {
+    fromTemplate: form.fromTemplate,
+    templateExercises: form.exercises.filter(exercise => exercise.name.trim()).map(exercise => ({
+      name: exercise.name.trim(), groups: exercise.groups?.length ? exercise.groups : catalog.get(nameKey(exercise.name))?.groups ?? [],
+      sets: Math.min(exercise.sets.length, 100) || null,
+    })),
+    groups: form.groups,
+    methodology: form.methodology,
     date: formatDateForDisplay(form.date || todayForInput()),
     athlete: form.athlete.trim(),
     workoutName: form.workoutName.trim(),
     exercises,
     totalSets: exercises.reduce((total, exercise) => total + exercise.sets.length, 0),
-    totalLoad: exercises.reduce((total, exercise) => total + exercise.totalExerciseLoad, 0),
+    totalLoad: roundLoad(exercises.reduce((total, exercise) => total + exercise.totalExerciseLoad, 0)),
   };
 }
 
@@ -66,6 +92,7 @@ function seriesFocus(exerciseKey, setKey) {
 
 export function AddWorkoutModal({
   onClose, onSave, onDraftChange, initialData, initialDraft, initialStorageError, athlete,
+  library, history, historyError, onRetryHistory, onSaveEntry, libraryStatus, onRetryLibrary, goals,
 }) {
   const dialogRef = useRef(null);
   const sequence = useRef(0);
@@ -73,9 +100,13 @@ export function AddWorkoutModal({
   const [isDirty, setIsDirty] = useState(Boolean(initialDraft));
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [compareWithFirst, setCompareWithFirst] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
   const [storageError, setStorageError] = useState(initialStorageError);
   const requestedFocus = useRef('');
-  const totalSets = form.exercises.reduce((total, exercise) => total + exercise.sets.length, 0);
+  const pendingDraft = useRef(Promise.resolve());
+  const closing = useRef(false);
+  const totalSets = form.exercises.reduce((total, exercise) => total + exercise.sets.filter(set => set.rep !== '').length, 0);
   const totalReps = form.exercises.reduce((total, exercise) => total + countReps(exercise.sets), 0);
 
   useEffect(() => {
@@ -100,9 +131,10 @@ export function AddWorkoutModal({
   }, [form]);
 
   function updateForm(updated) {
+    if (closing.current) return;
     setForm(updated);
     setIsDirty(true);
-    if (!initialData) onDraftChange(updated).then(saved => setStorageError(!saved));
+    if (!initialData) pendingDraft.current = onDraftChange(updated).then(saved => setStorageError(!saved));
   }
 
   function changeField(name, value) {
@@ -115,10 +147,7 @@ export function AddWorkoutModal({
 
   function addExercise() {
     const key = `added-${++sequence.current}`;
-    changeField('exercises', [
-      ...form.exercises,
-      { key, name: '', sets: [{ key: 'set-0', label: '1', rep: '', load: '' }] },
-    ]);
+    changeField('exercises', [...form.exercises, { key, name: '', groups: [], sets: [{ key: 'set-0', label: '1', rep: '', load: '' }] }]);
     requestedFocus.current = `${key}-name`;
   }
 
@@ -162,9 +191,37 @@ export function AddWorkoutModal({
     if (current + change >= minimum) changeSet(exercise, set.key, 'rep', String(current + change));
   }
 
-  function close() {
-    if (isSaving) return;
+  function importTemplate(template, typedExerciseKey) {
+    const hasDraft = form.exercises.some(item => (item.key !== typedExerciseKey && item.name)
+      || item.sets.some(set => set.rep || set.load));
+    if (hasDraft && !window.confirm('Trocar a estrutura atual pela ficha selecionada?')) return;
+    const imported = createForm({
+      date: form.date, athlete: template.athlete, workoutName: template.name, fromTemplate: true,
+      groups: template.groups, methodology: template.methodology,
+      exercises: template.exercises.map(item => ({
+        ...item, sets: Array.from({ length: item.sets || 1 }, (_, index) => ({ label: String(index + 1) })),
+      })),
+    });
+    updateForm(imported);
+    setIsImporting(false);
+  }
+
+  function applyAdjustment(exercise, index, field, value) {
+    const next = exercise.sets[index + 1];
+    if (next) {
+      if (next.completed && !window.confirm('Alterar a próxima série já concluída?')) return;
+      changeSet(exercise, next.key, field, String(value));
+      requestedFocus.current = seriesFocus(exercise.key, next.key);
+    } else {
+      addSet(exercise, { [field]: String(value) });
+    }
+  }
+
+  async function close() {
+    if (isSaving || closing.current) return;
     if (initialData && isDirty && !window.confirm('Descartar as alterações deste treino?')) return;
+    closing.current = true;
+    await pendingDraft.current;
     onClose();
   }
 
@@ -176,23 +233,36 @@ export function AddWorkoutModal({
 
   async function submit(event) {
     event.preventDefault();
-    if (isSaving) return;
+    if (isSaving || closing.current) return;
     setIsSaving(true);
     setSaveError('');
     try {
-      await onSave(serializeWorkout(form));
+      const workout = serializeWorkout(form, library.exercises, Boolean(initialData));
+      if (!initialData && !workout.exercises.length) {
+        setSaveError('Registre as repetições de pelo menos uma série.');
+        setIsSaving(false);
+        return;
+      }
+      await onSave(workout);
     } catch {
       setSaveError('Não foi possível salvar o treino. Seus dados continuam no formulário. Tente novamente.');
       setIsSaving(false);
     }
   }
 
+  const availableTemplates = initialData ? [] : library.templates.filter(item =>
+    !item.archived && (!form.athlete.trim() || sameName(item.athlete, form.athlete)));
+  const templateOption = item => ({
+    key: `template-${item.id}`, name: item.name, detail: ['Importar ficha', item.athlete].filter(Boolean).join(' · '), template: item,
+  });
+
   const workoutNameField = (
-    <label className="field field-workout">
-      <span>Nome do treino</span>
-      <input id="workout-name" required maxLength={100} pattern={'.*\\S.*'} value={form.workoutName}
-        placeholder="Ex. Peito e tríceps" onChange={event => changeField('workoutName', event.target.value)} />
-    </label>
+    <div className="field-workout">
+      <SearchableName id="workout-name" label="Nome do treino" value={form.workoutName} required
+        placeholder="Digite um nome ou selecione uma ficha"
+        options={availableTemplates.filter(item => matchesSearch(item.name, form.workoutName)).map(templateOption)}
+        onChange={value => changeField('workoutName', value)} onPick={option => importTemplate(option.template)} />
+    </div>
   );
 
   const metadata = (
@@ -236,22 +306,46 @@ export function AddWorkoutModal({
         <div className="dialog-content">
           {isAndroid ? <fieldset disabled={isSaving}>{workoutNameField}</fieldset> : metadata}
 
+          {!initialData && <div className="registration-options">
+            <button type="button" className="button button-secondary" disabled={isSaving} aria-expanded={isImporting} onClick={() => setIsImporting(!isImporting)}>Importar ficha</button>
+            <button type="button" className="button button-secondary" disabled={isSaving} onClick={() => {
+              setIsImporting(false);
+              document.getElementById('workout-name').focus();
+            }}>Criar treino agora</button>
+          </div>}
+          {isImporting && <div className="training-panel training-form">
+            {isAndroid && <label className="field"><span>Atleta da ficha</span>
+              <input value={form.athlete} maxLength={50} onChange={event => changeField('athlete', event.target.value)} />
+            </label>}
+            <TemplatePicker library={library} athlete={form.athlete} onPick={importTemplate} />
+            {libraryStatus === 'error' && <button type="button" className="button button-secondary" onClick={onRetryLibrary}>Recarregar biblioteca</button>}
+          </div>}
+          {historyError && <p className="analysis-message">Comparação histórica indisponível.{' '}
+            <button type="button" className="button button-secondary" onClick={onRetryHistory}>Tentar novamente</button>
+          </p>}
           <fieldset className="editor-exercises" disabled={isSaving}>
             <legend>Exercícios e séries</legend>
             {form.exercises.map((exercise, exerciseIndex) => {
               const lastSet = exercise.sets.at(-1);
+              const reference = history && lastMatchingSession(history, form, initialData?.id, exercise.name);
+              const reminder = reference || (history && lastExerciseSession(history, form, initialData?.id, exercise.name));
+              const goal = goals[goalKey(form.athlete, exercise.name)];
+              const exactTemplates = exercise.name.trim()
+                ? availableTemplates.filter(item => searchKey(item.name) === searchKey(exercise.name)).map(templateOption) : [];
+              function selectExercise(item) {
+                changeExercise(exercise.key, current => ({ ...current, name: item.name, groups: item.groups ?? [] }));
+              }
               const canRemoveExercise = Boolean(initialData) || form.exercises.length > 1;
 
               return (
                 <fieldset key={exercise.key} className="editor-exercise">
                   <legend className="sr-only">Exercício {exerciseIndex + 1}</legend>
                   <div className="exercise-name">
-                    <label className="field">
-                      <span>Nome do exercício</span>
-                      <input id={`${exercise.key}-name`} required maxLength={100} pattern={'.*\\S.*'} value={exercise.name}
-                        placeholder="Ex. Supino reto"
-                        onChange={event => changeExercise(exercise.key, current => ({ ...current, name: event.target.value }))} />
-                    </label>
+                    <SearchableName id={`${exercise.key}-name`} label="Nome do exercício" value={exercise.name}
+                      required={exercise.sets.some(set => set.rep !== '' || set.load !== '')} placeholder="Digite ou selecione um exercício"
+                      onChange={value => selectExercise({ name: value, groups: library.exercises.get(nameKey(value))?.groups })}
+                      options={[...exactTemplates, ...exerciseOptions(library, exercise.name)]}
+                      onPick={option => option.template ? importTemplate(option.template, exercise.key) : selectExercise(option.item)} />
                     {canRemoveExercise && (
                       <button type="button" className="icon-button button-danger"
                         aria-label={`Remover exercício ${exerciseIndex + 1}`} onClick={() => removeExercise(exercise.key, exerciseIndex)}>
@@ -259,6 +353,18 @@ export function AddWorkoutModal({
                       </button>
                     )}
                   </div>
+                  <ExerciseCreation library={library} onSave={onSaveEntry} name={exercise.name.trim()} onCreated={selectExercise} />
+                  {exercise.name.trim() && <div className="exercise-reference">
+                    {reference ? <p><strong>Última vez neste treino</strong> · {reference.workout.workoutName} · {formatDateForDisplay(reference.workout.date)}</p>
+                      : reminder ? <p><strong>Último registro do exercício</strong> · {reminder.workout.workoutName} · {formatDateForDisplay(reminder.workout.date)}</p>
+                      : history ? <p>Primeiro registro deste exercício.</p>
+                        : !historyError && <p>Buscando a última sessão…</p>}
+                    {reminder && <ExerciseCard exercise={reminder} caption="Séries da sessão de referência" showVolume={false} />}
+                    <p>Volume registrado no exercício <strong>{formatNumber(exercise.sets.reduce((sum, set) => sum + setVolume(set), 0))} kg</strong></p>
+                    {history && <details className="training-details"><summary>Ver sugestão de evolução</summary>
+                      <p>{liveProgression(history, form, initialData?.id, exercise.name, goal).message}</p>
+                    </details>}
+                  </div>}
                   {exercise.sets.length > 0 && (
                     <div className="set-grid set-columns" aria-hidden="true">
                       <span>Série</span>
@@ -266,8 +372,14 @@ export function AddWorkoutModal({
                       <span>Carga (kg)</span>
                     </div>
                   )}
-                  {exercise.sets.map((set, index) => (
-                    <div className="set-grid set-row" key={set.key}>
+                  {exercise.sets.map((set, index) => {
+                    const priorSet = reminder?.sets[exerciseSeriesIndex(form.exercises, exerciseIndex, index)];
+                    const earlier = exercise.sets.slice(0, index).filter(item => item.completed);
+                    const currentReference = compareWithFirst ? earlier[0] : earlier.at(-1);
+                    return <div className="series-entry" key={set.key}>
+                    {reference && priorSet && set.rep !== '' && <SeriesComparison title="Última vez nesta série" current={set} previous={priorSet} showValues />}
+                    {reminder && !priorSet && <p className="analysis-message">Sem série correspondente</p>}
+                    <div className="set-grid set-row">
                       <span className="set-index" aria-hidden="true">{set.label}</span>
                       <div className="rep-stepper" role="group" aria-label={`Série ${set.label}`}>
                         <button className="rep-step" type="button" aria-label={`Diminuir repetições da série ${set.label}`}
@@ -276,14 +388,14 @@ export function AddWorkoutModal({
                           <Minus size={20} aria-hidden="true" />
                         </button>
                         <input id={`${exercise.key}-${set.key}-rep`} aria-label={`Repetições da série ${set.label}`}
-                          type="number" min={set.minimumReps ?? 0} step="1" inputMode="numeric" required value={set.rep}
+                          type="number" min={set.minimumReps ?? 0} step="1" inputMode="numeric" value={set.rep}
                           onChange={event => changeSet(exercise, set.key, 'rep', event.target.value)} />
                         <button id={`${exercise.key}-${set.key}-increment`} className="rep-step rep-increment" type="button"
                           aria-label={`Aumentar repetições da série ${set.label}`} onClick={() => stepReps(exercise, set, 1)}>
                           <Plus size={20} aria-hidden="true" />
                         </button>
                       </div>
-                      <input aria-label={`Carga em kg da série ${set.label}`} type="number" step="1" inputMode="numeric"
+                      <input aria-label={`Carga em kg da série ${set.label}`} type="number" step="0.001" inputMode="decimal" min="-999999999.999" max="999999999.999"
                         placeholder="0" value={set.load}
                         onChange={event => changeSet(exercise, set.key, 'load', event.target.value)}
                       />
@@ -294,7 +406,31 @@ export function AddWorkoutModal({
                         </button>
                       )}
                     </div>
-                  ))}
+                    {set.rep !== '' && <details className="training-details">
+                      <summary>Insights da série {set.label}{set.completed ? ' · Concluída' : ''}</summary>
+                      <div className="training-form">
+                        <label className="field"><span>Esforço percebido (opcional)</span>
+                          <select value={set.effort ?? ''} onChange={event => changeSet(exercise, set.key, 'effort', event.target.value === '' ? null : Number(event.target.value))}>
+                            <option value="">Sem nota</option>{Array.from({ length: 11 }, (_, effort) => <option key={effort} value={effort}>{effort}/10</option>)}
+                          </select>
+                        </label>
+                        <button type="button" className="button button-secondary"
+                          onClick={() => changeSet(exercise, set.key, 'completed', !set.completed)}>{set.completed ? 'Desmarcar conclusão' : 'Concluir série'}</button>
+                        {set.completed && <>
+                          {earlier.length > 0 && <>
+                            <label className="check-line"><input type="checkbox" checked={compareWithFirst} onChange={event => setCompareWithFirst(event.target.checked)} /> Comparar com a primeira série concluída</label>
+                            <SeriesComparison title="Entre séries de hoje" current={set} previous={currentReference} />
+                          </>}
+                          <RestSuggestion set={set} previous={earlier.at(-1)} onStart={seconds => changeField('timer', { seconds, endsAt: Date.now() + seconds * 1000 })} />
+                        </>}
+                        <AdjustmentGuide current={set} previous={priorSet} increment={goal?.increment}
+                          onApply={(field, value) => applyAdjustment(exercise, index, field, value)} />
+                      </div>
+                    </details>}
+                    {set.rep === '' && priorSet && <AdjustmentGuide current={set} previous={priorSet} increment={goal?.increment}
+                      onApply={(field, value) => applyAdjustment(exercise, index, field, value)} />}
+                    </div>;
+                  })}
                   <div className="set-actions">
                     <button id={`${exercise.key}-add-set`} className="button button-secondary" type="button" onClick={() => addSet(exercise)}>
                       <Plus size={17} aria-hidden="true" /> Adicionar série
@@ -308,11 +444,16 @@ export function AddWorkoutModal({
                 </fieldset>
               );
             })}
-            <button id="add-exercise" className="button button-add-exercise" type="button" onClick={addExercise}>
+            <button id="add-exercise" className="button button-add-exercise" type="button" onClick={() => addExercise()}>
               <Plus size={20} aria-hidden="true" /> Adicionar exercício
             </button>
           </fieldset>
 
+          <details className="training-details workout-metadata">
+            <summary>Classificar treino</summary>
+            <SelectField label="Metodologia" values={library.methods} value={form.methodology ?? ''} onChange={value => changeField('methodology', value || null)} first="Sem metodologia" />
+            <GroupFields groups={library.groups} selected={form.groups} onChange={value => changeField('groups', value)} />
+          </details>
           {isAndroid && (
             <details className="workout-metadata">
               <summary className="metadata-toggle">Dados do treino <ChevronDown size={18} aria-hidden="true" /></summary>
@@ -326,6 +467,7 @@ export function AddWorkoutModal({
           )}
         </div>
         <footer className="dialog-footer">
+          {form.timer && <RestTimer timer={form.timer} onChange={value => changeField('timer', value)} />}
           {storageError && <p className="form-error" role="status">Não foi possível guardar o rascunho neste dispositivo.</p>}
           {saveError && <p className="form-error" role="alert">{saveError}</p>}
           <div className="dialog-footer-actions">

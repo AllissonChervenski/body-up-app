@@ -1,98 +1,59 @@
 from fastapi import APIRouter, HTTPException, Depends, Query
-from sqlalchemy.orm import Session
-from typing import List
+from sqlalchemy import select, func
+from sqlalchemy.orm import Session, selectinload
 from .. import models, schemas
 from ..database import get_db
 
 router = APIRouter()
 
-@router.get("/workouts", response_model=schemas.PaginatedWorkoutResponse)
-def get_workouts(page:int = Query(1, ge=1), limit:int = Query(10, le=100), db: Session = Depends(get_db)):
-    
-    offset = (page - 1) * limit
-    total_count = db.query(models.Workout).count()
 
-    workouts = db.query(models.Workout).order_by(models.Workout.id.desc()).offset(offset).limit(limit).all()
-    
-    return{
-        "data": workouts,
-        "total": total_count,
-        "page": page,
-        "limit": limit
-    }
+@router.get("/workouts", response_model=schemas.PaginatedWorkoutResponse)
+def get_workouts(page: int = Query(1, ge=1), limit: int = Query(10, ge=1, le=100), db: Session = Depends(get_db)):
+    workouts = db.scalars(select(models.Workout)
+        .options(selectinload(models.Workout.exercises).selectinload(models.Exercise.sets))
+        .order_by(models.Workout.id.desc()).offset((page - 1) * limit).limit(limit)).all()
+    return {"data": workouts, "total": db.scalar(select(func.count(models.Workout.id))), "page": page, "limit": limit}
+
+
+def apply_workout(record, workout):
+    for field, value in workout.model_dump(exclude={"id", "exercises"}).items():
+        setattr(record, field, value)
+
+    record.exercises = [
+        models.Exercise(name=exercise.name, groups=exercise.groups, totalExerciseLoad=exercise.totalExerciseLoad,
+            sets=[models.Set(**item.model_dump()) for item in exercise.sets])
+        for exercise in workout.exercises
+    ]
+
 
 @router.post("/workouts", response_model=schemas.WorkoutSchema)
 def create_workout(workout: schemas.WorkoutSchema, db: Session = Depends(get_db)):
-    db_workout = models.Workout(
-        date=workout.date,
-        athlete=workout.athlete,
-        workoutName=workout.workoutName,
-        totalSets=workout.totalSets,
-        totalLoad= workout.totalLoad
-    )
-    for ex in workout.exercises:
-        db_exercise = models.Exercise(
-            name = ex.name,
-            totalExerciseLoad = ex.totalExerciseLoad
-        )
-        for s in ex.sets:
-            db_set = models.Set(
-                label = s.label,
-                rep = s.rep,
-                load = s.load
-            ) 
-            db_exercise.sets.append(db_set)
-        db_workout.exercises.append(db_exercise)
-    db.add(db_workout)
+    record = models.Workout()
+    apply_workout(record, workout)
+    db.add(record)
     db.commit()
-    db.refresh(db_workout)
-    return db_workout                              
-    
+    db.refresh(record)
+    return record
+
+
+def find_workout(workout_id, db):
+    record = db.get(models.Workout, workout_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Treino não encontrado")
+    return record
+
 
 @router.put("/workouts/{workout_id}", response_model=schemas.WorkoutSchema)
 def update_workout(workout_id: int, workout: schemas.WorkoutSchema, db: Session = Depends(get_db)):
-
-    db_workout = db.query(models.Workout).filter(models.Workout.id == workout_id).first()
-    if not db_workout:
-        raise HTTPException(status_code=404, detail="Treino não encontrado")
-    
-    db_workout.date = workout.date
-    db_workout.athlete = workout.athlete
-    db_workout.workoutName = workout.workoutName
-    db_workout.totalSets = workout.totalSets
-    db_workout.totalLoad = workout.totalLoad
-
-    db.query(models.Exercise).filter(models.Exercise.workout_id == workout_id).delete()
-
-    for ex in workout.exercises:
-        db_exercise = models.Exercise(
-            workout_id = workout_id,
-            name = ex.name,
-            totalExerciseLoad = ex.totalExerciseLoad
-    )
-        
-        for s in ex.sets:
-            db_set = models.Set(
-                label=s.label,
-                rep=s.rep,
-                load=s.load
-            )
-            db_exercise.sets.append(db_set)
-        
-        db.add(db_exercise)
-    
+    record = find_workout(workout_id, db)
+    apply_workout(record, workout)
     db.commit()
-    db.refresh(db_workout)
-    return db_workout
+    db.refresh(record)
+    return record
+
 
 @router.delete("/workouts/{workout_id}")
-def delete_workout(workout_id: int, db : Session = Depends(get_db)):
-    workout = db.query(models.Workout).filter(models.Workout.id == workout_id).first()
-    if not workout:
-        raise HTTPException(status_code=404, detail = "Treino não encontrado")
-    
-    db.delete(workout)
+def delete_workout(workout_id: int, db: Session = Depends(get_db)):
+    db.delete(find_workout(workout_id, db))
     db.commit()
-
-    return { "message": "Treino excluido com sucesso"}
-
+    return {"message": "Treino excluído com sucesso"}
