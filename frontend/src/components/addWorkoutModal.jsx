@@ -52,7 +52,7 @@ function serializeWorkout(form) {
   return {
     date: formatDateForDisplay(form.date || todayForInput()),
     athlete: form.athlete.trim(),
-    workoutName: form.workoutName.trim() || exercises[0]?.name || 'Treino',
+    workoutName: form.workoutName.trim(),
     exercises,
     totalSets: exercises.reduce((total, exercise) => total + exercise.sets.length, 0),
     totalLoad: exercises.reduce((total, exercise) => total + exercise.totalExerciseLoad, 0),
@@ -187,15 +187,19 @@ export function AddWorkoutModal({
     }
   }
 
+  const workoutNameField = (
+    <label className="field field-workout">
+      <span>Nome do treino</span>
+      <input id="workout-name" required maxLength={100} pattern={'.*\\S.*'} value={form.workoutName}
+        placeholder="Ex. Peito e tríceps" onChange={event => changeField('workoutName', event.target.value)} />
+    </label>
+  );
+
   const metadata = (
     <fieldset disabled={isSaving}>
       <legend className="sr-only">Identificação do treino</legend>
       <div className="session-fields">
-        <label className="field field-workout">
-          <span>Nome do treino</span>
-          <input id="workout-name" required={!isAndroid} maxLength={100} pattern={isAndroid ? undefined : '.*\\S.*'} value={form.workoutName}
-            placeholder="Ex. Peito e tríceps" onChange={event => changeField('workoutName', event.target.value)} />
-        </label>
+        {!isAndroid && workoutNameField}
         <label className="field">
           <span>Atleta</span>
           <input required={!isAndroid} maxLength={50} pattern={isAndroid ? undefined : '.*\\S.*'} autoComplete="name" value={form.athlete}
@@ -230,7 +234,7 @@ export function AddWorkoutModal({
           </button>
         </header>
         <div className="dialog-content">
-          {!isAndroid && metadata}
+          {isAndroid ? <fieldset disabled={isSaving}>{workoutNameField}</fieldset> : metadata}
 
           <fieldset className="editor-exercises" disabled={isSaving}>
             <legend>Exercícios e séries</legend>
