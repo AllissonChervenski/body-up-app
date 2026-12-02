@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, Integer, JSON, Numeric, String, UniqueConstraint
+from sqlalchemy import Boolean, Column, ForeignKey, Integer, JSON, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -38,6 +38,8 @@ class Set(Base):
     rep = Column(Integer)
     load = Column(Numeric(12, 3))
     effort = Column(Integer, nullable=True)
+    warmup = Column(Boolean, nullable=True)
+    drops = Column(JSON, nullable=True)
     exercises = relationship("Exercise", back_populates="sets")
 
 

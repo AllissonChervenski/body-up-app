@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { countReps, formatDateForDisplay, formatDateForInput, formatNumber } from '../data/workoutFormat';
 import { WorkoutDetails } from './workoutDetails';
 
-export function WorkoutRow({ workout, isOpen, isDeleting, onToggle, onEdit, onDelete }) {
+export function WorkoutRow({ workout, isOpen, isDeleting, onToggle, onEdit, onDelete, onExport }) {
   const detailsId = useId();
   const totalReps = workout.exercises.reduce((total, exercise) => total + countReps(exercise.sets), 0);
 
@@ -32,7 +32,7 @@ export function WorkoutRow({ workout, isOpen, isDeleting, onToggle, onEdit, onDe
         <span className="row-arrow"><ChevronDown size={19} aria-hidden="true" /></span>
       </button>
       <div id={detailsId} hidden={!isOpen}>
-        {isOpen && <WorkoutDetails workout={workout} isDeleting={isDeleting} onEdit={onEdit} onDelete={onDelete} />}
+        {isOpen && <WorkoutDetails workout={workout} isDeleting={isDeleting} onEdit={onEdit} onDelete={onDelete} onExport={onExport} />}
       </div>
     </article>
   );

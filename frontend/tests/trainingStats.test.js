@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchesSearch } from '../src/data/catalog.js';
+import { matchesSearch, methodColors } from '../src/data/catalog.js';
+import { importSeries, plannedExercises } from '../src/data/workoutFormat.js';
 import {
-  adjustValue, analyzeHistory, compareSets, dayKey, exerciseSeriesIndex,
-  lastExerciseSession, lastMatchingSession, liveProgression, periodBounds, progression, suggestedRest,
+  adjustValue, analyzeHistory, bucket, compareSets, dayKey, exerciseSeriesIndex, groupWork,
+  lastExerciseSession, lastMatchingSession, liveProgression, periodBounds, progression, suggestedRest, trainingDay,
 } from '../src/data/trainingStats.js';
 
 const set = (rep, load, effort = null) => ({ rep, load, effort });
@@ -76,4 +77,61 @@ test('unweighted and assisted sets count towards reps without inflating total lo
   const bounds = periodBounds({ end: '2026-12-01', days: 7 });
   const report = analyzeHistory(history, bounds, { athlete: null, group: 'Tríceps' }, new Map());
   assert.deepEqual(report.summary, { sessions: 1, sets: 3, reps: 32, volume: 101.25, average: 101.25 });
+});
+
+test('drops contribute volume and reps without adding sets, and warmups stay out of progress', () => {
+  const a = { ...workout(1, '14/12/2026', 'Push', [exercise('Supino', [
+    { ...set(12, 100), warmup: true },
+    { ...set(10, 50), drops: [set(6, 35), set(4, 20)] },
+  ])]), methodology: 'PPL' };
+  const b = { ...workout(2, '15/12/2026', 'Push', [exercise('Supino', [set(7, 30)])]), methodology: 'PPL' };
+  const c = { ...workout(3, '16/12/2026', 'Full', [exercise('Supino', [set(10, 90)])]), methodology: 'Full Body' };
+  const bounds = periodBounds({ end: '2026-12-16', days: 7 });
+  const catalog = new Map();
+  const analyze = (history, filters = {}) => analyzeHistory(history, bounds, { athlete: 'Ana', ...filters }, catalog);
+  assert.deepEqual(analyze([a]).summary, { sessions: 1, sets: 1, reps: 20, volume: 790, average: 790 });
+  const [drop] = groupWork(analyze([a]).current, 'exercise', catalog);
+  assert.deepEqual([drop.dropsets, drop.base, drop.extra], [1, 500, 290]);
+  const warmupOnly = { ...a, exercises: [exercise('Supino', [a.exercises[0].sets[0]])] };
+  assert.equal(analyze([warmupOnly]).summary.sets, 0);
+  assert.equal(analyze([warmupOnly]).summary.volume, 0);
+  assert.equal(exerciseSeriesIndex(a.exercises, 0, 1), 0);
+  assert.deepEqual(groupWork(analyze([a]).current, 'group', catalog).map(row => row.volume), [790, 790]);
+  for (const dimension of ['exercise', 'group']) {
+    const [ppl] = groupWork(analyze([a, b, c], { method: 'PPL', group: 'Peitoral' }).current, dimension, catalog, 'Peitoral');
+    const [full] = groupWork(analyze([a, b, c], { method: 'Full Body', group: 'Peitoral' }).current, dimension, catalog, 'Peitoral');
+    assert.deepEqual([full.volume - ppl.volume, full.average - ppl.average, ppl.sessions, full.sessions], [-100, 400, 2, 1]);
+  }
+  const [plan] = plannedExercises(a);
+  assert.deepEqual(plan.series, [{ warmup: true, dropCount: 0 }, { warmup: false, dropCount: 2 }]);
+  const imported = importSeries(plan);
+  assert.equal(imported[0].warmup, true);
+  assert.deepEqual(imported[1].drops, [{ rep: '', load: '' }, { rep: '', load: '' }]);
+  assert(imported.every(series => series.rep === '' && series.load === ''));
+  assert.equal(importSeries({ sets: 3 }).length, 3);
+});
+
+test('today maps to the same daily, weekly and monthly keys used by charts', () => {
+  const today = trainingDay('2026-12-02');
+  assert.equal(bucket(today, 7), '2026-12-02');
+  assert.equal(bucket(today, 90), '2026-11-30');
+  assert.equal(bucket(today, 365), '2026-12');
+});
+
+test('method colors follow creation order and survive archiving', () => {
+  const legacy = { kind: 'method', name: 'Legado' };
+  const earlier = { kind: 'method', name: 'Zeta', createdAt: '2026-12-01T22:00:00.000Z' };
+  const later = { kind: 'method', name: 'Alfa', createdAt: '2026-12-02T22:00:00.000Z' };
+  const colors = methodColors([later, earlier, legacy], []);
+  assert.deepEqual([...colors.keys()].slice(5), ['legado', 'zeta', 'alfa', 'sem metodologia']);
+  assert.deepEqual(methodColors([legacy, { ...earlier, archived: true }, later], []), colors);
+  const overflow = Array.from({ length: 25 }, (_, index) => ({ kind: 'method', name: `Método ${index}` }));
+  assert.equal(new Set(methodColors(overflow, []).values()).size, 31);
+});
+
+test('warmup rest defaults to 30 seconds even with high effort and dropped reps', () => {
+  const work = set(4, 50, 10);
+  const previous = set(10, 50);
+  assert.equal(suggestedRest(10, work, previous).seconds, 180);
+  assert.equal(suggestedRest(10, { ...work, warmup: true, drops: [set(2, 30)] }, previous).seconds, 30);
 });

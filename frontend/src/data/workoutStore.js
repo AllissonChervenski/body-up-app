@@ -129,6 +129,10 @@ export async function saveLibraryEntry(entry) {
     const saved = { ...entry, id };
     await updateJournal(current => {
       const library = current.library ?? [];
+      if (entry.kind === 'method') {
+        const existing = library.find(item => item.id === id);
+        saved.createdAt = existing ? existing.createdAt : new Date().toISOString();
+      }
       const duplicate = library.some(other => other.id !== id && other.kind === entry.kind
         && sameName(other.name, entry.name) && (entry.kind !== 'template' || sameName(other.athlete, entry.athlete)));
       if (duplicate) throw Object.assign(new Error('Nome duplicado'), { status: 409 });

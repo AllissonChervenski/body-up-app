@@ -23,8 +23,12 @@ export function roundLoad(value) {
   return Number(value.toFixed(3));
 }
 
-export function setVolume(set) {
+export function stageVolume(set) {
   return roundLoad(Math.max(0, Number(set.load) || 0) * Math.max(0, Number(set.rep) || 0));
+}
+
+export function setVolume(set) {
+  return set.warmup ? 0 : roundLoad(stageVolume(set) + (set.drops ?? []).reduce((sum, drop) => sum + stageVolume(drop), 0));
 }
 
 export function delta(current, previous) {
@@ -46,6 +50,7 @@ export function adjustValue(base, percent, step) {
 }
 
 export function suggestedRest(effort, current, previous) {
+  if (current.warmup) return { seconds: 30, reason: 'Série de aquecimento.' };
   if (previous && Number(current.load) === Number(previous.load) && Number(previous.rep) > 0
       && Number(current.rep) <= Number(previous.rep) * 0.8) {
     return { seconds: 180, reason: 'Queda de pelo menos 20% nas reps à mesma carga.' };
@@ -81,18 +86,20 @@ export function lastExerciseSession(history, form, currentId, exerciseName) {
 }
 
 export function exerciseSeriesIndex(exercises, exerciseIndex, setIndex) {
-  return exercises.slice(0, exerciseIndex)
-    .filter(exercise => sameName(exercise.name, exercises[exerciseIndex].name))
-    .reduce((total, exercise) => total + exercise.sets.length, setIndex);
+  const exercise = exercises[exerciseIndex];
+  const warmup = Boolean(exercise.sets[setIndex].warmup);
+  return [...exercises.slice(0, exerciseIndex)
+    .filter(item => sameName(item.name, exercise.name)).flatMap(item => item.sets),
+    ...exercise.sets.slice(0, setIndex)].filter(set => Boolean(set.warmup) === warmup).length;
 }
 
 export function progression(sessions, goal = {}, comparableAt = null) {
-  const recent = sessions.slice(0, 4).map(({ sets }) => sets.filter(set => Number(set.load) >= 0 && Number(set.rep) > 0));
+  const recent = sessions.slice(0, 4).map(({ sets }) => sets.filter(set => !set.warmup && Number(set.load) >= 0 && Number(set.rep) > 0));
   const latest = recent[0]?.slice().sort((a, b) => b.load - a.load || b.rep - a.rep)[0];
   if (!latest) return { message: 'Registre uma sessão com este exercício para criar uma referência.' };
   const load = Number(comparableAt?.load ?? latest.load);
   const reps = Number(comparableAt?.rep ?? latest.rep);
-  const matchingLoad = sets => sets.filter(set => Number(set.load) === load);
+  const matchingLoad = sets => sets.filter(set => !set.warmup && Number(set.load) === load);
   const matchingReps = sets => sets.filter(set => Number(set.rep) === reps);
   const bestReps = recent.map(sets => Math.max(0, ...matchingLoad(sets).map(set => Number(set.rep))));
   const bestLoads = recent.map(sets => Math.max(-1, ...matchingReps(sets).map(set => Number(set.load))));
@@ -138,15 +145,51 @@ export function periodBounds({ end, days, start }) {
 function summarize(sessions) {
   const sets = sessions.flatMap(session => session.sets);
   const volume = roundLoad(sets.reduce((sum, set) => sum + setVolume(set), 0));
-  const reps = sets.reduce((sum, set) => sum + Math.max(0, Number(set.rep) || 0), 0);
+  const reps = sets.reduce((sum, set) => sum + [set, ...(set.drops ?? [])].reduce((total, stage) => total + Math.max(0, Number(stage.rep) || 0), 0), 0);
   return { sessions: sessions.length, sets: sets.length, reps, volume, average: sessions.length ? roundLoad(volume / sessions.length) : 0 };
 }
 
-function bucket(day, length) {
+export function bucket(day, length) {
   if (length <= 30) return dayKey(day);
   if (length > 180) return dayKey(day).slice(0, 7);
   const weekday = new Date(day * 86400000).getUTCDay();
   return dayKey(day - ((weekday + 6) % 7));
+}
+
+function exerciseGroups(exercise, workout, catalog) {
+  const groups = exercise.groups?.length ? exercise.groups : catalog.get(nameKey(exercise.name))?.groups ?? [];
+  return groups.length ? groups : workout.groups ?? [];
+}
+
+export function groupWork(sessions, dimension, catalog, selectedGroup = '') {
+  const rows = new Map();
+  for (const session of sessions) {
+    for (const exercise of session.exercises) {
+      const labels = dimension === 'method' ? [session.workout.methodology || 'Sem metodologia']
+        : dimension === 'exercise' ? [exercise.name]
+        : exerciseGroups(exercise, session.workout, catalog);
+      const sets = exercise.sets.filter(set => !set.warmup);
+      for (const [key, label] of new Map((labels.length ? labels : ['Sem grupo muscular'])
+        .filter(label => dimension !== 'group' || !selectedGroup || sameName(label, selectedGroup))
+        .map(label => [nameKey(label), label]))) {
+        if (!sets.length && dimension !== 'method') continue;
+        const row = rows.get(key) ?? { key, label, sets: 0, dropsets: 0, base: 0, extra: 0, sessions: new Set() };
+        if (sets.length) row.sessions.add(session);
+        for (const set of sets) {
+          row.sets++;
+          row.base += stageVolume(set);
+          if (set.drops?.length) row.dropsets++;
+          for (const drop of set.drops ?? []) row.extra += stageVolume(drop);
+        }
+        rows.set(key, row);
+      }
+    }
+  }
+  return [...rows.values()].map(row => {
+    const volume = roundLoad(row.base + row.extra);
+    const sessions = row.sessions.size;
+    return { ...row, extra: roundLoad(row.extra), volume, sessions, average: sessions ? volume / sessions : 0 };
+  }).sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
 }
 
 export function analyzeHistory(history, bounds, filters, catalog) {
@@ -157,11 +200,10 @@ export function analyzeHistory(history, bounds, filters, catalog) {
     const exercises = workout.exercises.filter(exercise => {
       if (filters.exercise && !sameName(exercise.name, filters.exercise)) return false;
       if (!filters.group) return true;
-      const groups = exercise.groups?.length ? exercise.groups : catalog.get(nameKey(exercise.name))?.groups ?? [];
-      return (groups.length ? groups : (workout.groups ?? [])).some(group => sameName(group, filters.group));
+      return exerciseGroups(exercise, workout, catalog).some(group => sameName(group, filters.group));
     });
     if (!exercises.length && (filters.exercise || filters.group)) return [];
-    return [{ day, sortOrder, workout, sets: exercises.flatMap(exercise => exercise.sets) }];
+    return [{ day, sortOrder, workout, exercises, sets: exercises.flatMap(exercise => exercise.sets).filter(set => !set.warmup) }];
   }).sort((a, b) => b.day - a.day || a.sortOrder - b.sortOrder);
   const current = sessions.filter(item => item.day >= bounds.first && item.day <= bounds.last);
   const previous = sessions.filter(item => item.day >= bounds.previousFirst && item.day <= bounds.previousLast);

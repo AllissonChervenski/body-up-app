@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { App as AndroidApp } from '@capacitor/app';
 import { Check, ChevronDown, Copy, Dumbbell, Minus, Plus, Trash2, X } from 'lucide-react';
-import { countReps, formatDateForDisplay, formatDateForInput, formatNumber, todayForInput } from '../data/workoutFormat';
+import { countReps, importSeries, formatDateForDisplay, formatDateForInput, formatNumber, todayForInput } from '../data/workoutFormat';
 import { goalKey, isAndroid } from '../data/workoutStore';
 import { exerciseSeriesIndex, lastExerciseSession, lastMatchingSession, liveProgression, nameKey, roundLoad, sameName, setVolume } from '../data/trainingStats';
 import { exerciseOptions, matchesSearch, searchKey } from '../data/catalog';
@@ -29,6 +29,8 @@ function createForm(workout, athlete) {
           label: set.label,
           rep: String(set.rep ?? ''),
           load: String(set.load ?? ''),
+          warmup: Boolean(set.warmup),
+          drops: (set.drops ?? []).map((drop, i) => ({ key: `drop-${i}`, rep: String(drop.rep ?? ''), load: String(drop.load ?? '') })),
           effort: set.effort ?? null,
           completed: set.completed ?? false,
           minimumReps: Math.min(0, Number(set.rep) || 0),
@@ -60,6 +62,8 @@ function serializeWorkout(form, catalog, editing) {
       rep: Number(set.rep),
       load: roundLoad(Number(set.load)),
       effort: set.effort ?? null,
+      warmup: Boolean(set.warmup),
+      drops: (set.drops ?? []).map(drop => ({ rep: Number(drop.rep), load: roundLoad(Number(drop.load)) })),
     }));
     return {
       name: exercise.name.trim(),
@@ -70,17 +74,13 @@ function serializeWorkout(form, catalog, editing) {
   }).filter(exercise => editing || exercise.sets.length);
   return {
     fromTemplate: form.fromTemplate,
-    templateExercises: form.exercises.filter(exercise => exercise.name.trim()).map(exercise => ({
-      name: exercise.name.trim(), groups: exercise.groups?.length ? exercise.groups : catalog.get(nameKey(exercise.name))?.groups ?? [],
-      sets: Math.min(exercise.sets.length, 100) || null,
-    })),
     groups: form.groups,
     methodology: form.methodology,
     date: formatDateForDisplay(form.date || todayForInput()),
     athlete: form.athlete.trim(),
     workoutName: form.workoutName.trim(),
     exercises,
-    totalSets: exercises.reduce((total, exercise) => total + exercise.sets.length, 0),
+    totalSets: exercises.reduce((total, exercise) => total + exercise.sets.filter(set => !set.warmup).length, 0),
     totalLoad: roundLoad(exercises.reduce((total, exercise) => total + exercise.totalExerciseLoad, 0)),
   };
 }
@@ -106,7 +106,7 @@ export function AddWorkoutModal({
   const requestedFocus = useRef('');
   const pendingDraft = useRef(Promise.resolve());
   const closing = useRef(false);
-  const totalSets = form.exercises.reduce((total, exercise) => total + exercise.sets.filter(set => set.rep !== '').length, 0);
+  const totalSets = form.exercises.reduce((total, exercise) => total + exercise.sets.filter(set => !set.warmup && set.rep !== '').length, 0);
   const totalReps = form.exercises.reduce((total, exercise) => total + countReps(exercise.sets), 0);
 
   useEffect(() => {
@@ -163,6 +163,7 @@ export function AddWorkoutModal({
     const label = String(1 + Math.max(0, ...exercise.sets.map(set => Number(set.label) || 0)));
     const set = {
       key, label, rep: previousSet?.rep ?? '', load: previousSet?.load ?? '', minimumReps: previousSet?.minimumReps ?? 0,
+      warmup: previousSet?.warmup, drops: previousSet?.drops,
     };
     changeExercise(exercise.key, current => ({ ...current, sets: [...current.sets, set] }));
     requestedFocus.current = seriesFocus(exercise.key, key);
@@ -199,7 +200,7 @@ export function AddWorkoutModal({
       date: form.date, athlete: template.athlete, workoutName: template.name, fromTemplate: true,
       groups: template.groups, methodology: template.methodology,
       exercises: template.exercises.map(item => ({
-        ...item, sets: Array.from({ length: item.sets || 1 }, (_, index) => ({ label: String(index + 1) })),
+        ...item, sets: importSeries(item),
       })),
     });
     updateForm(imported);
@@ -234,6 +235,14 @@ export function AddWorkoutModal({
   async function submit(event) {
     event.preventDefault();
     if (isSaving || closing.current) return;
+    if (form.exercises.some(exercise => exercise.sets.some(set => {
+      const drops = set.drops ?? [];
+      const started = set.rep !== '' || set.load !== '' || drops.some(drop => drop.rep !== '' || drop.load !== '');
+      return drops.length && started && (set.rep === '' || drops.some(drop => drop.rep === '' || drop.load === ''));
+    }))) {
+      setSaveError('Complete ou remova as quedas e informe as repetições da série inicial.');
+      return;
+    }
     setIsSaving(true);
     setSaveError('');
     try {
@@ -365,23 +374,16 @@ export function AddWorkoutModal({
                       <p>{liveProgression(history, form, initialData?.id, exercise.name, goal).message}</p>
                     </details>}
                   </div>}
-                  {exercise.sets.length > 0 && (
-                    <div className="set-grid set-columns" aria-hidden="true">
-                      <span>Série</span>
-                      <span>Repetições</span>
-                      <span>Carga (kg)</span>
-                    </div>
-                  )}
                   {exercise.sets.map((set, index) => {
-                    const priorSet = reminder?.sets[exerciseSeriesIndex(form.exercises, exerciseIndex, index)];
-                    const earlier = exercise.sets.slice(0, index).filter(item => item.completed);
+                    const priorSet = reminder?.sets.filter(item => Boolean(item.warmup) === Boolean(set.warmup))[exerciseSeriesIndex(form.exercises, exerciseIndex, index)];
+                    const earlier = exercise.sets.slice(0, index).filter(item => item.completed && Boolean(item.warmup) === Boolean(set.warmup));
                     const currentReference = compareWithFirst ? earlier[0] : earlier.at(-1);
                     return <div className="series-entry" key={set.key}>
                     {reference && priorSet && set.rep !== '' && <SeriesComparison title="Última vez nesta série" current={set} previous={priorSet} showValues />}
                     {reminder && !priorSet && <p className="analysis-message">Sem série correspondente</p>}
                     <div className="set-grid set-row">
-                      <span className="set-index" aria-hidden="true">{set.label}</span>
-                      <div className="rep-stepper" role="group" aria-label={`Série ${set.label}`}>
+                      <span className="field"><span>Série</span><strong className="set-index">{set.label}</strong></span>
+                      <div className="field"><label htmlFor={`${exercise.key}-${set.key}-rep`}>Repetições</label><div className="rep-stepper" role="group" aria-label={`Série ${set.label}`}>
                         <button className="rep-step" type="button" aria-label={`Diminuir repetições da série ${set.label}`}
                           aria-disabled={(Number(set.rep) || 0) <= (set.minimumReps ?? 0)}
                           onClick={() => stepReps(exercise, set, -1)}>
@@ -394,11 +396,11 @@ export function AddWorkoutModal({
                           aria-label={`Aumentar repetições da série ${set.label}`} onClick={() => stepReps(exercise, set, 1)}>
                           <Plus size={20} aria-hidden="true" />
                         </button>
-                      </div>
-                      <input aria-label={`Carga em kg da série ${set.label}`} type="number" step="0.001" inputMode="decimal" min="-999999999.999" max="999999999.999"
+                      </div></div>
+                      <label className="field"><span>Carga (kg)</span><input aria-label={`Carga em kg da série ${set.label}`} type="number" step="0.001" inputMode="decimal" min="-999999999.999" max="999999999.999"
                         placeholder="0" value={set.load}
                         onChange={event => changeSet(exercise, set.key, 'load', event.target.value)}
-                      />
+                      /></label>
                       {(initialData || exercise.sets.length > 1) && (
                         <button type="button" className="icon-button button-danger" aria-label={`Remover série ${set.label}`}
                           onClick={() => removeSet(exercise, index)}>
@@ -406,6 +408,31 @@ export function AddWorkoutModal({
                         </button>
                       )}
                     </div>
+                    <div className="training-inline">
+                      <label className="check-line"><input type="checkbox" checked={Boolean(set.warmup)}
+                        onChange={event => changeSet(exercise, set.key, 'warmup', event.target.checked)} /> Aquecimento</label>
+                      <label className="check-line"><input type="checkbox" checked={Boolean(set.drops?.length)}
+                        onChange={event => {
+                          if (event.target.checked) changeSet(exercise, set.key, 'drops', [{ key: `added-${++sequence.current}`, rep: '', load: '' }]);
+                          else if (!set.drops.some(drop => drop.rep !== '' || drop.load !== '') || window.confirm('Descartar as quedas desta série?')) {
+                            changeSet(exercise, set.key, 'drops', []);
+                          }
+                        }} /> Dropset</label>
+                    </div>
+                    {(set.drops ?? []).map((drop, dropIndex) => <div className="drop-row" key={drop.key}>
+                      <strong>Queda {dropIndex + 1}</strong>
+                      {['rep', 'load'].map(field => <label className="field" key={field}>
+                        <span>{field === 'rep' ? 'Repetições' : 'Carga (kg)'}</span>
+                        <input type="number" min="0" max={field === 'load' ? '999999999.999' : undefined}
+                          step={field === 'rep' ? '1' : '0.001'} value={drop[field]}
+                          onChange={event => changeSet(exercise, set.key, 'drops', set.drops.map(item =>
+                            item.key === drop.key ? { ...item, [field]: event.target.value } : item))} />
+                      </label>)}
+                      <button type="button" className="icon-button button-danger" aria-label={`Remover queda ${dropIndex + 1}`}
+                        onClick={() => changeSet(exercise, set.key, 'drops', set.drops.filter(item => item.key !== drop.key))}><X size={19} /></button>
+                    </div>)}
+                    {!!set.drops?.length && <button type="button" className="button button-secondary"
+                      onClick={() => changeSet(exercise, set.key, 'drops', [...set.drops, { key: `added-${++sequence.current}`, rep: '', load: '' }])}>Adicionar queda</button>}
                     {set.rep !== '' && <details className="training-details">
                       <summary>Insights da série {set.label}{set.completed ? ' · Concluída' : ''}</summary>
                       <div className="training-form">

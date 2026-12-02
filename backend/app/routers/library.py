@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from hashlib import sha256
 import json
 from uuid import UUID, uuid4
@@ -26,7 +27,10 @@ def store(entry, data, db):
 
     identity = [normalize(data.athlete), normalize(data.name)] if data.kind == "template" else [normalize(data.name)]
     entry.identity = sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
-    entry.payload = data.model_dump()
+    payload = data.model_dump()
+    if data.kind == "method":
+        payload["createdAt"] = (entry.payload or {}).get("createdAt") if entry.payload is not None else datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    entry.payload = payload
     try:
         db.commit()
     except IntegrityError as error:

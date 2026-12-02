@@ -26,5 +26,20 @@ export function todayForInput() {
 }
 
 export function countReps(sets) {
-  return sets.reduce((total, set) => total + (Number(set.rep) || 0), 0);
+  return sets.reduce((total, set) => total + (set.warmup ? 0 : [set, ...(set.drops ?? [])].reduce((sum, stage) => sum + (Number(stage.rep) || 0), 0)), 0);
+}
+
+export function importSeries(exercise) {
+  const series = exercise.series ?? Array.from({ length: exercise.sets || 1 }, () => ({}));
+  return series.map(({ warmup, dropCount }, index) => ({
+    label: String(index + 1), rep: '', load: '', warmup,
+    drops: Array.from({ length: dropCount ?? 0 }, () => ({ rep: '', load: '' })),
+  }));
+}
+
+export function plannedExercises(workout) {
+  return workout.exercises.map(({ name, groups, sets }) => ({
+    name, groups: groups ?? [], sets: sets.length || null,
+    series: sets.length ? sets.map(set => ({ warmup: Boolean(set.warmup), dropCount: set.drops?.length ?? 0 })) : null,
+  }));
 }

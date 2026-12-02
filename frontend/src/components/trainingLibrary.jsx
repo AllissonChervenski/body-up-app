@@ -151,10 +151,19 @@ function TemplateEditor({ initial, athlete, library, onSave, onClose, onDelete }
   async function save(event) {
     event.preventDefault();
     if (!form.exercises.length || !form.name.trim() || busy) return;
+    const exercises = form.exercises.map(item => {
+      if (!item.series) return item;
+      const count = item.sets || 1;
+      return { ...item, sets: count, series: Array.from({ length: count },
+        (_, index) => item.series[index] ?? { warmup: false, dropCount: 0 }) };
+    });
+    const removesStructure = form.exercises.some(item => item.series?.slice(item.sets || 1)
+      .some(series => series.warmup || series.dropCount));
+    if (removesStructure && !window.confirm('Remover os aquecimentos ou dropsets excedentes desta ficha?')) return;
     setBusy(true);
     setError('');
     try {
-      await onSave({ ...form, name: form.name.trim(), athlete: athlete.trim() });
+      await onSave({ ...form, name: form.name.trim(), athlete: athlete.trim(), exercises });
       onClose();
     } catch (error) {
       setError(error.status === 409 ? 'Já existe uma ficha com esse nome para este atleta.' : 'Falha ao salvar a ficha. Tente novamente.');
@@ -168,10 +177,10 @@ function TemplateEditor({ initial, athlete, library, onSave, onClose, onDelete }
     <label className="field"><span>Nome da ficha</span><input required maxLength={100} value={form.name} onChange={event => update('name', event.target.value)} /></label>
     <SelectField label="Metodologia" values={library.methods} value={form.methodology ?? ''} onChange={value => update('methodology', value || null)} first="Sem metodologia" />
     <GroupFields groups={library.groups} selected={form.groups} onChange={value => update('groups', value)} />
-    <ol className="training-list">
+    <ol className="training-list planned-exercises">
       {form.exercises.map((item, index) => <li key={`${index}-${item.name}`}>
         <strong>{item.name}</strong>
-        <label className="field"><span>Séries planejadas</span><input type="number" min="1" max="100" value={item.sets ?? ''}
+        <label className="field"><span>Séries planejadas</span><input type="number" min="1" max={Math.max(100, item.series?.length ?? 0)} value={item.sets ?? ''}
           onChange={event => changeExercise(index, { ...item, sets: event.target.value ? Number(event.target.value) : null })} /></label>
         <button type="button" className="button button-secondary" disabled={index === 0} onClick={() => {
           const exercises = [...form.exercises];

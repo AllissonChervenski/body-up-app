@@ -21,7 +21,7 @@ def apply_workout(record, workout):
 
     record.exercises = [
         models.Exercise(name=exercise.name, groups=exercise.groups, totalExerciseLoad=exercise.totalExerciseLoad,
-            sets=[models.Set(**item.model_dump()) for item in exercise.sets])
+            sets=[models.Set(**item.model_dump(mode="json")) for item in exercise.sets])
         for exercise in workout.exercises
     ]
 

@@ -5,7 +5,7 @@ def upgrade_workouts(engine):
     additions = {
         "workouts": {"groups": "JSON", "methodology": "VARCHAR(100)"},
         "exercise": {"groups": "JSON"},
-        "sets": {"effort": "INTEGER"},
+        "sets": {"effort": "INTEGER", "warmup": "BOOLEAN", "drops": "JSON"},
     }
     decimals = {
         "workouts": ("totalLoad", "DECIMAL(18,3)"),

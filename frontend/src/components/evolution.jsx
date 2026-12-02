@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { analyzeHistory, dayKey, delta, nameKey, periodBounds, progression } from '../data/trainingStats';
+import { useEffect, useRef, useState } from 'react';
+import { analyzeHistory, bucket, dayKey, delta, groupWork, nameKey, periodBounds, progression, trainingDay } from '../data/trainingStats';
 import { formatDateForDisplay, formatNumber, todayForInput } from '../data/workoutFormat';
 import { goalKey } from '../data/workoutStore';
+import { DropsetInsights, MethodComparison, MethodScatter } from './evolutionInsights';
 import { SelectField } from './trainingLibrary';
 
 const metrics = {
@@ -10,24 +11,49 @@ const metrics = {
 const dateLabel = key => key.length === 7 ? key.split('-').reverse().join('/') : formatDateForDisplay(key);
 const signed = value => `${value > 0 ? '+' : ''}${formatNumber(value)}`;
 
-function MetricChart({ rows, metric, title, fixedMaximum }) {
+function MetricChart({ rows, metric, title, fixedMaximum, todayKey }) {
+  const scrollRef = useRef(null);
+  const todayRef = useRef(null);
+  const hasToday = rows.some(row => row.label === todayKey);
+  const firstLabel = rows[0]?.label;
+  const lastLabel = rows.at(-1)?.label;
+  useEffect(() => {
+    const container = scrollRef.current;
+    const column = todayRef.current;
+    if (!container) return;
+    if (!column) {
+      container.scrollLeft = 0;
+      return;
+    }
+    container.scrollLeft += column.getBoundingClientRect().left - container.getBoundingClientRect().left
+      - (container.clientWidth - column.offsetWidth) / 2;
+  }, [todayKey, hasToday, firstLabel, lastLabel]);
   const paired = rows.some(row => row.previous);
   const maximum = fixedMaximum ?? Math.max(1, ...rows.flatMap(row => [row[metric] ?? 0, row.previous?.[metric] ?? 0]));
   return <section className="training-panel training-form">
     <h2>{title}</h2>
     {paired && <div className="chart-legend"><span>Período atual</span><span>Período anterior</span></div>}
-    <div className="metric-chart" aria-hidden="true">
-      {rows.map(row => <div key={row.label} title={`${dateLabel(row.label)} · ${formatNumber(row[metric] ?? 0)}`}
-        className="chart-column">
-          <div className="chart-bar" style={{ height: `${(row[metric] ?? 0) * 100 / maximum}%` }} />
-          {paired && <div className="chart-bar chart-bar-previous" style={{ height: `${(row.previous?.[metric] ?? 0) * 100 / maximum}%` }} />}
+    <span>{title}</span>
+    <div className="chart-scroll" ref={scrollRef}>
+      <div className="bar-grid" aria-hidden="true">
+        <div className="bar-ticks">{[1, 0.75, 0.5, 0.25, 0].map(fraction => <span key={fraction}>{formatNumber(maximum * fraction)}</span>)}</div>
+        {rows.map(row => <div className={`bar-period${row.label === todayKey ? " bar-today" : ""}`} ref={row.label === todayKey ? todayRef : null} key={row.label}>
+          <div className="chart-column">
+            {(paired ? [row[metric], row.previous?.[metric]] : [row[metric]]).map((value, index) =>
+              <div className={`chart-bar${index ? ' chart-bar-previous' : ''}`} key={index}
+                style={{ height: `${(value ?? 0) * 100 / maximum}%` }}>
+                <span>{value == null ? '—' : formatNumber(value)}</span>
+              </div>)}
+          </div>
+          <span>{dateLabel(row.label)}{row.label === todayKey && " · Hoje"}</span>
         </div>)}
+      </div>
     </div>
-    {!!rows.length && <div className="chart-range"><span>{dateLabel(rows[0].label)}</span><span>{dateLabel(rows.at(-1).label)}</span></div>}
+    <span>Data ou período</span>
     <details className="training-details"><summary>Ver dados do gráfico</summary>
-      <table className="analysis-table"><thead><tr><th scope="col">Data</th><th scope="col">{paired ? `${title} no período atual` : title}</th>{paired && <th scope="col">Período anterior</th>}</tr></thead>
-        <tbody>{rows.map(row => <tr key={row.label}><td>{dateLabel(row.label)}</td><td>{row[metric] == null ? '—' : formatNumber(row[metric])}</td>{paired && <td>{formatNumber(row.previous[metric])}</td>}</tr>)}</tbody>
-      </table>
+      <div className="chart-scroll"><table className="analysis-table"><thead><tr><th scope="col">Data</th><th scope="col">{paired ? "Atual" : "Valor"}</th>{paired && <th scope="col">Anterior</th>}</tr></thead>
+        <tbody>{rows.map(row => <tr key={row.label}><td>{dateLabel(row.label)}{row.label === todayKey && " · Hoje"}</td><td>{row[metric] == null ? '—' : formatNumber(row[metric])}</td>{paired && <td>{formatNumber(row.previous[metric])}</td>}</tr>)}</tbody>
+      </table></div>
     </details>
   </section>;
 }
@@ -114,13 +140,13 @@ function ExerciseAnalysis({ analysis, overall, athlete, exercise, goals, onGoal,
         {' '}<strong>{signed(Math.max(...rows.map(row => row.best)) - Math.max(...comparablePrevious.map(row => row.best)))}
           {comparison === 'load' ? ' kg' : ' reps'}</strong>.</p>}
     </section>
-    {rows.length > 0 && <MetricChart rows={rows} metric="best" title={comparisonTitle} />}
-    {rows.some(row => row.effort != null) && <MetricChart rows={rows} metric="effort" fixedMaximum={10} title="Esforço percebido em séries comparáveis (0 a 10)" />}
+    {rows.length > 0 && <MetricChart rows={rows} metric="best" title={comparisonTitle} todayKey={todayForInput()} />}
+    {rows.some(row => row.effort != null) && <MetricChart rows={rows} metric="effort" fixedMaximum={10} title="Esforço percebido em séries comparáveis (0 a 10)" todayKey={todayForInput()} />}
   </>;
 }
 
 export function Evolution({ history, library, goals, onGoal }) {
-  const [period, setPeriod] = useState('30');
+  const [period, setPeriod] = useState('7');
   const [start, setStart] = useState(todayForInput);
   const [end, setEnd] = useState(todayForInput);
   const [athlete, setAthlete] = useState(null);
@@ -136,7 +162,11 @@ export function Evolution({ history, library, goals, onGoal }) {
   ])])].sort();
   const existingMethods = [...new Set([...library.methods, ...history.map(item => item.methodology).filter(Boolean)])].sort();
   const bounds = periodBounds({ start, end, days: Number(period) || null });
+  const today = trainingDay(todayForInput());
+  const todayKey = bounds && today >= bounds.first && today <= bounds.last ? bucket(today, bounds.last - bounds.first + 1) : null;
   const analysis = bounds && analyzeHistory(history, bounds, { athlete: currentAthlete, exercise, group, method }, library.historyExercises);
+  const catalog = library.historyExercises;
+  const comparison = bounds && (method ? analyzeHistory(history, bounds, { athlete: currentAthlete, exercise, group, method: '' }, catalog) : analysis);
   const overall = exercise && bounds ? analyzeHistory(history, bounds, {
     athlete: currentAthlete, exercise, group: '', method: '',
   }, library.historyExercises).sessions.filter(item => item.day <= bounds.last) : [];
@@ -172,12 +202,15 @@ export function Evolution({ history, library, goals, onGoal }) {
             <dd>{signed(change.difference)}{change.percent === null ? '' : ` (${signed(change.percent)}%)`} em relação ao período anterior</dd></div>;
         })}
       </dl>
+      <MethodScatter rows={groupWork(analysis.current, 'method', catalog)} catalogEntries={library.catalogEntries} history={history} />
+      <DropsetInsights sessions={analysis.current} catalog={catalog} group={group} />
+      <MethodComparison sessions={comparison.current} catalog={catalog} group={group} />
       <label className="field"><span>Indicador do gráfico</span>
         <select value={metric} onChange={event => setMetric(event.target.value)}>
           {Object.entries(metrics).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
         </select>
       </label>
-      <MetricChart rows={analysis.buckets} metric={metric} title={metrics[metric]} />
+      <MetricChart rows={analysis.buckets} metric={metric} title={metrics[metric]} todayKey={todayKey} />
       {exercise && <ExerciseAnalysis key={exercise} {...{ analysis, overall, athlete: currentAthlete, exercise, goals, onGoal, bounds }} />}
     </>}
   </section>;

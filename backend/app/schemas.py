@@ -12,15 +12,20 @@ class RecordSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class SetSchema(RecordSchema):
-    label: str
+class DropSchema(RecordSchema):
     rep: int
     load: Load
-    effort: Effort | None = None
 
     @field_serializer("load")
     def numeric_load(self, value):
         return float(value)
+
+
+class SetSchema(DropSchema):
+    label: str
+    effort: Effort | None = None
+    warmup: bool | None = None
+    drops: list[DropSchema] | None = None
 
 
 class ExerciseSchema(RecordSchema):
@@ -49,10 +54,16 @@ class PaginatedWorkoutResponse(BaseModel):
     limit: int
 
 
+class PlannedSeries(BaseModel):
+    warmup: bool = False
+    dropCount: int = Field(default=0, ge=0)
+
+
 class PlannedExercise(BaseModel):
     name: Name
     groups: list[Name] = Field(default_factory=list)
-    sets: int | None = Field(default=None, ge=1, le=100)
+    sets: int | None = Field(default=None, ge=1)
+    series: list[PlannedSeries] | None = None
 
 
 class LibraryEntrySchema(BaseModel):

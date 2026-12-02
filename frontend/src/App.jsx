@@ -8,7 +8,7 @@ import { TrainingLibrary } from './components/trainingLibrary';
 import { builtInExercises, builtInGroups, builtInMethods } from './data/catalog';
 import { nameKey, sameName } from './data/trainingStats';
 import { AddWorkoutModal } from './components/addWorkoutModal';
-import { formatDateForDisplay, formatNumber, todayForInput } from './data/workoutFormat';
+import { formatDateForDisplay, formatNumber, importSeries, plannedExercises, todayForInput } from './data/workoutFormat';
 import { allWorkouts, deleteLibraryEntry, deleteWorkout, isAndroid, listWorkouts, readGoals, readLibrary, saveLibraryEntry, saveWorkout, writeDraft, writeGoal } from './data/workoutStore';
 import './App.css';
 import './training.css';
@@ -142,6 +142,10 @@ export default function BuildUpApp({ initialDraft }) {
   }
 
   async function removeEntry(entry) {
+    if (entry.kind === 'method' && !entry.builtIn) {
+      await saveEntry({ ...entry, archived: !entry.archived });
+      return;
+    }
     if (entry.builtIn && !entry.archived) {
       const { builtIn: _builtIn, ...record } = entry;
       await saveEntry({ ...record, archived: true });
@@ -156,21 +160,22 @@ export default function BuildUpApp({ initialDraft }) {
     setGoals(current => ({ ...current, [key]: value }));
   }
 
-  async function saveOfferedTemplate() {
+  async function saveAsTemplate(workout) {
     if (templateSaving) return;
-    const workout = templateOffer;
     const previous = library.templates.find(item => sameName(item.athlete, workout.athlete) && sameName(item.name, workout.workoutName));
     if (previous && !window.confirm('Atualizar a ficha existente com a estrutura deste treino?')) return;
     setTemplateSaving(true);
     setTemplateError('');
     try {
       await saveEntry({ kind: 'template', id: previous?.id, name: workout.workoutName, athlete: workout.athlete,
-        groups: workout.groups, methodology: workout.methodology, archived: false,
-        exercises: workout.templateExercises });
+        groups: workout.groups ?? [], methodology: workout.methodology, archived: false,
+        exercises: plannedExercises(workout) });
       setTemplateOffer(null);
       setNotice({ text: 'Ficha salva em Meus treinos.' });
     } catch (error) {
-      setTemplateError(error.status === 409 ? 'Já existe uma ficha com esse nome. Atualize a biblioteca e tente novamente.' : 'Falha ao salvar a ficha. O treino está salvo no histórico.');
+      const message = error.status === 409 ? 'Já existe uma ficha com esse nome. Atualize a biblioteca e tente novamente.' : 'Falha ao salvar a ficha. O treino está salvo no histórico.';
+      setTemplateError(message);
+      setNotice({ text: message, error: true });
     } finally {
       setTemplateSaving(false);
     }
@@ -196,7 +201,7 @@ export default function BuildUpApp({ initialDraft }) {
     const imported = {
       date: todayForInput(), athlete: template.athlete, workoutName: template.name, fromTemplate: true,
       groups: template.groups, methodology: template.methodology,
-      exercises: template.exercises.map(exercise => ({ ...exercise, sets: emptySeries(exercise.sets) })),
+      exercises: template.exercises.map(exercise => ({ ...exercise, sets: importSeries(exercise) })),
     };
     const stored = await saveDraft(imported);
     setEditor({ initialDraft: imported, storageError: !stored });
@@ -211,7 +216,7 @@ export default function BuildUpApp({ initialDraft }) {
       methodology: latest.methodology,
       exercises: latest.exercises.map(exercise => ({
         ...exercise,
-        sets: exercise.sets.length ? exercise.sets.map(({ label, rep, load }) => ({ label, rep, load })) : emptySeries(1),
+        sets: exercise.sets.length ? exercise.sets.map(({ label, rep, load, warmup, drops }) => ({ label, rep, load, warmup, drops })) : emptySeries(1),
       })),
     };
     const stored = await saveDraft(repeated);
@@ -231,14 +236,14 @@ export default function BuildUpApp({ initialDraft }) {
 
   async function handleSaveWorkout(data) {
     const edited = editor.initialData;
-    const { fromTemplate, templateExercises, ...record } = data;
+    const { fromTemplate, ...record } = data;
     await saveWorkout(record, edited?.id);
 
     if (!edited) {
       setDraft(null);
       if (!isAndroid) await saveDraft(null);
     }
-    if (!edited && !fromTemplate && data.exercises.length) { setTemplateOffer({ ...record, templateExercises }); setTemplateError(''); }
+    if (!edited && !fromTemplate && data.exercises.length) { setTemplateOffer(record); setTemplateError(''); }
     setHistoryRevision(current => current + 1);
     setNotice({ text: edited ? 'Treino atualizado.' : 'Treino salvo no histórico.' });
     setQuery(current => ({ page: edited ? current.page : 1 }));
@@ -277,7 +282,7 @@ export default function BuildUpApp({ initialDraft }) {
         {templateOffer && <section className="training-panel training-form template-offer" aria-label="Salvar ficha">
           <p>O treino <strong>{templateOffer.workoutName}</strong> foi salvo. Quer reutilizar sua estrutura?</p>
           <div className="training-inline">
-            <button className="button button-primary" type="button" onClick={saveOfferedTemplate} disabled={templateSaving}>Salvar como ficha</button>
+            <button className="button button-primary" type="button" onClick={() => saveAsTemplate(templateOffer)} disabled={templateSaving}>Salvar como ficha</button>
             <button className="button button-secondary" type="button" onClick={() => setTemplateOffer(null)} disabled={templateSaving}>Só manter no histórico</button>
           </div>
           {templateError && <p role="alert" className="form-error">{templateError}</p>}
@@ -359,6 +364,7 @@ export default function BuildUpApp({ initialDraft }) {
                       onToggle={() => setExpandedId(current => current === workout.id ? null : workout.id)}
                       onEdit={() => setEditor({ initialData: workout })}
                       onDelete={() => handleDeleteWorkout(workout.id)}
+                      onExport={workout.exercises.length && !templateSaving ? () => saveAsTemplate(workout) : null}
                     />
                   ))}
                   {totalPages > 1 && (
@@ -388,7 +394,7 @@ export default function BuildUpApp({ initialDraft }) {
                     {latest.exercises.slice(0, 3).map((exercise, index) => (
                       <li key={index}>
                         <span>{exercise.name}</span>
-                        <span>{exercise.sets.length} {exercise.sets.length === 1 ? 'série' : 'séries'}</span>
+                        <span>{exercise.sets.filter(set => !set.warmup).length} {exercise.sets.filter(set => !set.warmup).length === 1 ? 'série' : 'séries'}</span>
                       </li>
                     ))}
                     {latest.exercises.length > 3 && (

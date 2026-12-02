@@ -1,14 +1,40 @@
 apply plugin: 'com.android.application'
 
+def updateApk = providers.gradleProperty("bodyUpUpdateApk").isPresent()
+def updateKeystore = providers.environmentVariable("BODY_UP_ANDROID_KEYSTORE")
+    .orElse("${System.getProperty('user.home')}/.config/.android/debug.keystore")
+
+if (updateApk) {
+    def keyFile = file(updateKeystore.get())
+    if (!keyFile.isFile()) {
+        throw new GradleException("Aponte BODY_UP_ANDROID_KEYSTORE para a chave usada no APK anterior.")
+    }
+    def keyStore = java.security.KeyStore.getInstance(keyFile, "android".toCharArray())
+    def certificate = keyStore.getCertificate("androiddebugkey")
+    def fingerprint = certificate == null ? "" : java.security.MessageDigest
+        .getInstance("SHA-256").digest(certificate.encoded).encodeHex().toString()
+    if (fingerprint != "ba6ed0b4dc1828e0022d7ad82eb15ab05bbd2de1ce9cb26dfd29c4564b51f2ed") {
+        throw new GradleException("A chave não corresponde à assinatura do APK anterior do Body Up.")
+    }
+}
+
 android {
+    signingConfigs {
+        if (updateApk) {
+            debug {
+                storeFile file(updateKeystore.get())
+            }
+        }
+    }
+
     namespace = "br.com.bodyup.diario"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "br.com.bodyup.diario"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 5
-        versionName "1.1.2"
+        versionCode 7
+        versionName "1.2.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -20,13 +20,15 @@ If you are developing a production application, we recommend using TypeScript wi
 
 O Body Up funciona offline no Android. Os treinos e o rascunho ficam armazenados no aparelho. A versão web continua usando sua API e tem histórico próprio.
 
-Para gerar o APK de teste, instale as dependências com `npm ci` e configure o JDK 21 e o SDK Android com API 36 e Android Build Tools. Com `JAVA_HOME` e `ANDROID_HOME` definidos, execute:
+Para gerar o APK de atualização, instale as dependências com `npm ci` e configure o JDK 21 e o SDK Android com API 36 e Android Build Tools. Com `JAVA_HOME` e `ANDROID_HOME` definidos, execute na pasta `frontend`:
 
 ```sh
 npm run android:apk
 ```
 
-O arquivo gerado é `android/app/build/outputs/apk/debug/app-debug.apk`. Transfira-o para o aparelho e abra-o para instalar ou use `adb install -r android/app/build/outputs/apk/debug/app-debug.apk` com a depuração USB ativada. O APK usa a assinatura de depuração do Gradle.
+O build verifica a assinatura original do Body Up antes de gerar `android/app/build/outputs/apk/debug/app-debug.apk`. Por padrão, usa a chave em `~/.config/.android/debug.keystore`. Em outra máquina, restaure uma cópia da mesma chave e aponte `BODY_UP_ANDROID_KEYSTORE` para o arquivo. Guarde uma cópia segura dessa chave para futuras atualizações.
+
+Para atualizar, abra o novo APK no aparelho e toque em **Atualizar**. Com depuração USB, também é possível usar `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`. O Android mantém os treinos e rascunhos ao instalar por cima. Para cada nova distribuição, mantenha o identificador `br.com.bodyup.diario` e aumente o `versionCode` em `android/app/build.gradle`.
 
 `npm run android:sync` recompila o frontend e copia os arquivos para o projeto `android/`, que também pode ser aberto no Android Studio.
 
