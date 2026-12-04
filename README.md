@@ -122,6 +122,10 @@ body-up-project/
 └── README.md     # Documentação
 ```
 
+## Qualidade de software
+
+O [roteiro de QA aplicado ao BodyUp](ROTEIRO_QA.md) reúne conceitos, exercícios e prioridades de teste para web, API e Android.
+
 ## 🔧 Instalação e Execução
 
 Siga os passos abaixo para configurar o ambiente de desenvolvimento.

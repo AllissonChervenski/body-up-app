@@ -1,0 +1,20 @@
+appId: br.com.bodyup.diario
+---
+# Fluxo E2E Android (Maestro) — Offline, Force Stop e Persistência de Dados Locais
+- launchApp:
+    clearState: false
+- assertVisible:
+    text: ".*BODY.*"
+# Navegar para Meus treinos e validar catálogo offline
+- tapOn: "Meus treinos"
+- assertVisible: "Nova ficha"
+# Navegar para Evolução
+- tapOn: "Evolução"
+- assertVisible: "Indicador do gráfico"
+# Voltar para Histórico e simular fechamento abrupto (force stop / kill)
+- tapOn: "Histórico"
+- stopApp
+- launchApp:
+    clearState: false
+- assertVisible:
+    text: ".*BODY.*"

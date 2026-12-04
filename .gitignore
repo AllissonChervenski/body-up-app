@@ -6,6 +6,9 @@ venv/
 .venv/
 env/
 .env
+.pytest_cache/
+test-results/
+playwright-report/
 
 #node modules and etc.
 # Logs
