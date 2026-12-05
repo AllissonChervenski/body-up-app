@@ -1,0 +1,68 @@
+name: Feature Light / Hardening (ATDD + TDD + QA Shift-Left)
+description: Propor uma pequena funcionalidade ou hardening técnico conduzido por QA pré-implementação e ciclo Red → Green → Refactor.
+title: "[FEAT] "
+labels: ["dev:light-feature", "needs:shift-left"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Política Explícita (QA Shift-Left + ATDD/TDD):**
+        Nenhum card deste tipo pode sair de `Refinement (Shift-Left)` para `Ready` / `In Dev` sem critérios de aceitação **Dado–Quando–Então**, análise de riscos e estratégia de testes definidos **antes da implementação**.
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Contexto de Produto e Valor para o BodyUp
+      placeholder: Explique qual problema do atleta ou risco técnico esta mudança resolve.
+    validations:
+      required: true
+
+  - type: textarea
+    id: bdd
+    attributes:
+      label: Critérios de Aceitação (BDD — Dado / Quando / Então) — Obrigatório no Shift-Left
+      description: Definidos por QA + PO antes de iniciar o código.
+      placeholder: |
+        **Cenário 1 (Caminho feliz):**
+        - **Dado** que...
+        - **Quando**...
+        - **Então**...
+
+        **Cenário 2 (Valor-limite / Teste negativo):**
+        - **Dado** que...
+        - **Quando**...
+        - **Então**...
+    validations:
+      required: true
+
+  - type: textarea
+    id: pre_impl_tests
+    attributes:
+      label: Especificação de Testes Pré-Implementação (Ciclo TDD / ATDD)
+      description: Liste os testes automatizados que serão escritos PRIMEIRO (fase RED) antes do código de produção.
+      placeholder: |
+        - Unitário/Contrato (RED primeiro): ...
+        - Integração API/DB (RED primeiro): ...
+        - Componente / E2E (RED primeiro): ...
+        - Impacto em dados legados / MySQL / Android offline: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: tech_notes
+    attributes:
+      label: Arquivos Impactados e Notas Técnicas
+      placeholder: "Ex.: `backend/app/routers/workout.py`, `frontend/src/data/workoutStore.js`"
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: gate_checklist
+    attributes:
+      label: Portões de Qualidade (DoR → TDD → DoD)
+      options:
+        - label: "[Shift-Left / DoR] Critérios BDD, riscos e matriz de casos aprovados por QA antes do código"
+        - label: "[TDD - RED] Testes automatizados escritos primeiro e confirmados falhando pelo motivo certo"
+        - label: "[TDD - GREEN/REFACTOR] Implementação mínima concluída com toda a suíte existente verde"
+        - label: "[QA Gate] Teste exploratório, regressão e evidências validados em In QA (sem bugs P0/P1)"
+        - label: "[DoD] PR revisado, CI verde, merge em main e Start/Done Date registradas no board"

@@ -14,7 +14,7 @@ npm run android:apk
 
 O build verifica a assinatura original do Body Up antes de gerar `android/app/build/outputs/apk/debug/app-debug.apk`. Por padrão, usa a chave em `~/.config/.android/debug.keystore`. Em outra máquina, restaure uma cópia da mesma chave e aponte `BODY_UP_ANDROID_KEYSTORE` para o arquivo. Guarde uma cópia segura dessa chave para futuras atualizações.
 
-A versão atual é **1.2.1**, com `versionCode` **7**. Para atualizar, abra o novo APK no aparelho e toque em **Atualizar**. Com depuração USB, também é possível usar `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`. O Android mantém os dados locais ao instalar por cima de uma versão com o mesmo identificador e a mesma assinatura. Para cada nova distribuição, mantenha o identificador `br.com.bodyup.diario` e aumente o `versionCode` em `android/app/build.gradle`.
+A versão atual é **1.2.2**, com `versionCode` **8**. Para atualizar, abra o novo APK no aparelho e toque em **Atualizar**. Com depuração USB, também é possível usar `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`. O Android mantém os dados locais ao instalar por cima de uma versão com o mesmo identificador e a mesma assinatura. Para cada nova distribuição, mantenha o identificador `br.com.bodyup.diario` e aumente o `versionCode` em `android/app/build.gradle`.
 
 `npm run android:sync` recompila o frontend e copia os arquivos para o projeto `android/`, que também pode ser aberto no Android Studio.
 

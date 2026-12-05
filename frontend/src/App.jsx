@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowRight, ClipboardList, Dumbbell, Plus, RotateCcw } from 'lucide-react';
+import { ClipboardList, Dumbbell, Plus, RotateCcw } from 'lucide-react';
 import { Header } from './components/header';
 import { Pagination } from './components/pagination';
 import { WorkoutRow } from './components/workoutRow';
@@ -293,21 +293,22 @@ export default function BuildUpApp({ initialDraft }) {
         </>}
         {screen === 'evolution' && (analysisResult?.data
           ? <Evolution history={analysisResult.data} library={library} goals={goals} onGoal={saveGoal} />
-          : <section className="training-panel training-form"><h1>Evolução</h1>
-            <p role="status">{analysisResult?.error ? 'Não foi possível consultar o histórico.' : 'Carregando histórico para análise…'}</p>
-            {analysisResult?.error && <button className="button button-secondary" type="button" onClick={() => setHistoryRevision(current => current + 1)}>Tentar novamente</button>}
+          : <section className="training-screen" id="evolucao" tabIndex={-1} aria-labelledby="evolution-title">
+            <div className="screen-heading"><h1 id="evolution-title">Evolução</h1></div>
+            <div className="training-panel training-form">
+              <p role="status">{analysisResult?.error ? 'Não foi possível consultar o histórico.' : 'Carregando histórico para análise…'}</p>
+              {analysisResult?.error && <button className="button button-secondary" type="button" onClick={() => setHistoryRevision(current => current + 1)}>Tentar novamente</button>}
+            </div>
           </section>)}
         {screen === 'home' && <>
         <section className="hero" aria-labelledby="hero-title">
-          <div className="hero-art" aria-hidden="true" />
           <div className="hero-copy">
-            <h1 id="hero-title">Diário de<br />treino<span>.</span></h1>
-            <p>Registre séries, repetições e cargas a cada treino.</p>
+            <h1 id="hero-title">Diário de treino</h1>
+            <p>Registre séries, repetições e cargas e acompanhe seu progresso a cada treino.</p>
             <div className="hero-actions">
               <button ref={registerButton} className="button button-primary hero-action" onClick={openRegistration}>
                 <Plus size={22} aria-hidden="true" />
                 {draft ? 'Continuar registro' : 'Registrar treino'}
-                <ArrowRight className="hero-action-arrow" size={19} aria-hidden="true" />
               </button>
               {!draft && latestIsCurrent && latest?.exercises.length > 0 && (
                 <button className="button hero-repeat" onClick={repeatLatest}>
@@ -316,6 +317,7 @@ export default function BuildUpApp({ initialDraft }) {
               )}
             </div>
           </div>
+          <div className="hero-art" aria-hidden="true" />
         </section>
 
         <div className={notice?.error ? 'notice notice-error' : 'notice'} role="status">{notice?.text}</div>
@@ -341,8 +343,9 @@ export default function BuildUpApp({ initialDraft }) {
                 </div>
               ) : result.workouts.length === 0 ? (
                 <div className="history-state">
-                  <ClipboardList size={30} aria-hidden="true" />
+                  <span className="history-state-icon"><ClipboardList size={24} aria-hidden="true" /></span>
                   <strong>Nenhum treino registrado</strong>
+                  <p>Seus treinos salvos vão aparecer aqui.</p>
                   <button className="button button-secondary" onClick={openRegistration}>
                     <Plus size={18} aria-hidden="true" /> {draft ? 'Continuar registro' : 'Registrar primeiro treino'}
                   </button>

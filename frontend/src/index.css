@@ -1,22 +1,27 @@
 @import "tailwindcss";
 
 :root {
-  font-family: system-ui, sans-serif;
-  color: #121b31;
-  background: #edf0f6;
+  font-family: var(--sans);
+  color: var(--ink);
+  background: var(--canvas);
   color-scheme: light;
   font-synthesis: none;
-  --ink: #121b31;
-  --navy: #071128;
-  --muted: #45536a;
-  --blue: #1847d4;
-  --blue-dark: #1238aa;
-  --blue-light: #eaf0ff;
-  --line: #a0adc4;
+  --ink: #251e35;
+  --muted: #5f556c;
+  --canvas: #fcf8ef;
+  --surface: #f8f5fc;
+  --accent: #5933be;
+  --accent-dark: #42238f;
+  --accent-soft: #eee6fc;
+  --accent-tint: #e1d3fa;
+  --yellow: #ffdf78;
+  --mint: #d8eedc;
+  --line: #ded5e6;
+  --control-line: #9383a4;
   --white: #fff;
   --danger: #a9253e;
+  --sans: 'Aptos', 'Inter', system-ui, sans-serif;
   --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
-  --display: 'Noto Sans', 'Arial Black', system-ui, sans-serif;
   --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
@@ -28,10 +33,12 @@ body { min-height: 100vh; }
 button:not(:disabled) { cursor: pointer; }
 
 :focus-visible {
-  outline: 3px solid #235af2;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 
 [hidden] { display: none !important; }
+
+input[type="checkbox"] { accent-color: var(--accent); }
 
 body:has(.workout-dialog[open]) { overflow: hidden; }

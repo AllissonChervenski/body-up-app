@@ -1,0 +1,73 @@
+name: QA Task (Planejamento, Exploratório, Automação, Release)
+description: Criar uma demanda de engenharia de qualidade (Shift-Left, SBTM, Automação, Migração ou Go/No-Go).
+title: "[QA] "
+labels: ["qa:planning"]
+body:
+  - type: dropdown
+    id: work_type
+    attributes:
+      label: Tipo de Trabalho de QA
+      options:
+        - QA - Shift-Left & Plan (Plano de Testes, BDD, Riscos)
+        - QA - Manual & Exploratory (Sessão SBTM, DB Migration, Usabilidade)
+        - QA - Automation (Unit, Component, API/Contract, Playwright E2E, Maestro)
+        - QA - Release & CI (APK Upgrade, Performance, CI Gate, Go/No-Go)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: qa_layer
+    attributes:
+      label: Camada da Pirâmide de Testes
+      options:
+        - Unit / Rules (Node test / trainingStats)
+        - Component / UI (Vitest + Testing Library)
+        - API / Contract (FastAPI + Pytest + Pydantic)
+        - DB / Migration (SQLAlchemy + MySQL 8.0)
+        - E2E Web (Playwright)
+        - Android / Offline (Capacitor + APK + Maestro)
+        - Security / NFR (CORS, Performance, Backup)
+        - Process / Docs (Plano de Testes, Go/No-Go, Métricas)
+    validations:
+      required: true
+
+  - type: textarea
+    id: risk
+    attributes:
+      label: Risco do Produto Coberto
+      description: Referencie a prioridade (P0/P1/P2) e o risco mapeado no ROTEIRO_QA.md ou no Plano de Testes.
+      placeholder: "Ex.: P1 — Divergência de cálculo de volume e progressão entre frontend e backend."
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Escopo Técnico e Arquivos Relacionados
+      placeholder: |
+        - Arquivos de referência: `frontend/src/data/trainingStats.js`, `backend/tests/test_workouts.py`
+        - Objetivo verificável: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Critérios de Verificação / Aceitação
+      placeholder: |
+        - [ ] Cenário 1...
+        - [ ] Cenário 2...
+        - [ ] Evidência objetiva registrada na issue/PR
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: dor_dod
+    attributes:
+      label: Definition of Ready (DoR) & Definition of Done (DoD)
+      options:
+        - label: "[DoR] Escopo, risco, massa de dados e critérios de verificação definidos"
+        - label: "[DoR] Campos do GitHub Project preenchidos (Priority, Class of Service, QA Layer, Estimate)"
+        - label: "[DoD] Execução concluída e evidências (saída de testes, logs ou artefato .md) anexadas"
+        - label: "[DoD] Eventuais bugs encontrados abertos com Bug Report e vinculados a esta issue"
+        - label: "[DoD] Start Date e Done Date preenchidas no GitHub Project para métricas Kanban"

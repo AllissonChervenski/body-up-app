@@ -1,0 +1,128 @@
+name: Bug Report (QA)
+description: Relatar um defeito confirmado no BodyUp (Web, API/MySQL ou Android Offline).
+title: "[BUG] "
+labels: ["bug", "needs:confirmation-test"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use este formulário para registrar defeitos confirmados encontrados em testes manuais, exploratórios, automatizados ou pós-release.
+        Use **dados sintéticos** em logs, payloads e capturas de tela.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área do Produto (BodyUp)
+      options:
+        - Registro de Treino (Aquecimento, Dropset, Rascunho, Cronômetro)
+        - Meus Treinos & Catálogo (Fichas, Importar/Salvar como Ficha)
+        - Evolução & Insights (Gráficos, Dispersão, Comparação, Metas)
+        - Backend API & MySQL (Endpoints, Validação, Migração)
+        - Android & Offline (APK, Atualização, WorkoutStorage)
+        - CI/CD & Automação
+    validations:
+      required: true
+
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Plataforma / Ambiente
+      options:
+        - Web Desktop (Vite + FastAPI local)
+        - Web Mobile Viewport (Playwright / Browser DevTools)
+        - Backend API (SQLite teste)
+        - Backend API (MySQL 8.0)
+        - Android Emulador (APK)
+        - Android Dispositivo Físico (APK)
+        - CI GitHub Actions
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Versão / Commit / versionCode
+      placeholder: "Ex.: v1.2.1 (Android versionCode 7) ou commit bd3c82e"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severidade (Impacto Técnico / Negócio)
+      description: Impacto real no usuário ou na integridade dos dados.
+      options:
+        - Blocker (Impede uso, corrompe/perde dados ou bloqueia release)
+        - Critical (Fluxo principal quebrado sem contorno viável ou falha de segurança P0)
+        - Major (Funcionalidade importante incorreta, ex. cálculo de volume/ficha, mas com contorno)
+        - Minor (Problema cosmético, rótulo, alinhamento ou usabilidade leve)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Prioridade (Urgência de Correção)
+      options:
+        - P0 - Critical (Classe Expedite — interrompe fila)
+        - P1 - High (Corrigir antes da release atual)
+        - P2 - Medium (Fluxo Standard)
+        - P3 - Low (Backlog / oportunidade)
+    validations:
+      required: true
+
+  - type: textarea
+    id: test_data
+    attributes:
+      label: Pré-condições e Massa de Dados (Sintética)
+      description: Estado inicial do banco/armazenamento offline, ficha, atleta ou série usada.
+      placeholder: |
+        - Atleta: Ana (dados sintéticos)
+        - Série: 10 x 50 kg + queda 6 x 35 kg + queda 4 x 20 kg (oráculo: 790 kg)
+        - Banco: SQLite/MySQL limpo ou dados legados sem warmup/drops
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Passos para Reproduzir
+      placeholder: |
+        1. Abrir a aba...
+        2. Preencher...
+        3. Clicar em...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Resultado Esperado (Oráculo)
+      placeholder: Descreva o comportamento especificado no README.md / critérios BDD.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Resultado Observado
+      placeholder: Descreva exatamente o que aconteceu (inclua status HTTP, mensagem ou cálculo errado).
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidências (Logs, Trace Playwright, Print, Payload)
+      placeholder: Cole stacktrace, resposta JSON, saída de teste ou link para evidência.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: qa_lifecycle
+    attributes:
+      label: Ciclo de Vida do Defeito (QA)
+      options:
+        - label: Bug triado na Bug Triage (Severidade × Prioridade confirmadas)
+        - label: Teste de regressão automatizado criado (Red → Green) para evitar recorrência
+        - label: Confirmation Testing executado em Ready for QA → In QA com evidência

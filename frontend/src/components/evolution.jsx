@@ -172,7 +172,10 @@ export function Evolution({ history, library, goals, onGoal }) {
   }, library.historyExercises).sessions.filter(item => item.day <= bounds.last) : [];
 
   return <section className="training-screen" id="evolucao" tabIndex={-1} aria-labelledby="evolution-title">
-    <h1 id="evolution-title">Evolução</h1>
+    <div className="screen-heading">
+      <h1 id="evolution-title">Evolução</h1>
+      <p>Compare volume, séries e repetições entre períodos.</p>
+    </div>
     <div className="training-panel training-form">
       <div className="filter-fields">
         <label className="field"><span>Período</span><select value={period} onChange={event => setPeriod(event.target.value)}>
@@ -190,7 +193,7 @@ export function Evolution({ history, library, goals, onGoal }) {
         <SelectField label="Grupo muscular" values={existingGroups} value={group} onChange={setGroup} />
         <SelectField label="Metodologia" values={existingMethods} value={method} onChange={setMethod} />
       </div>
-      {bounds ? <p>{dateLabel(dayKey(bounds.first))} a {dateLabel(dayKey(bounds.last))} · Comparação com{' '}
+      {bounds ? <p className="analysis-message">{dateLabel(dayKey(bounds.first))} a {dateLabel(dayKey(bounds.last))} · Comparação com{' '}
         {dateLabel(dayKey(bounds.previousFirst))} a {dateLabel(dayKey(bounds.previousLast))}</p> : <p role="status">Informe um período válido.</p>}
     </div>
     {analysis && <>

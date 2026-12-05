@@ -63,7 +63,7 @@ Em **Meus treinos**, abra **Gerenciar catálogo** para buscar ou cadastrar exerc
 
 ### Android
 
-- A versão **1.2.1** (`versionCode` **7**) pode ser instalada por cima da versão anterior compatível. Abra o APK no aparelho e toque em **Atualizar** para preservar os dados locais.
+- A versão **1.2.2** (`versionCode` **8**) pode ser instalada por cima da versão anterior compatível. Abra o APK no aparelho e toque em **Atualizar** para preservar os dados locais.
 - Para gerar futuras atualizações, mantenha o identificador `br.com.bodyup.diario` e a chave original, aumente o `versionCode` e execute `npm run android:apk` em `frontend`. O build verifica a assinatura antes de empacotar. [Instruções de geração e instalação do APK](frontend/README.md#aplicativo-android).
 
 
@@ -124,7 +124,8 @@ body-up-project/
 
 ## Qualidade de software
 
-O [roteiro de QA aplicado ao BodyUp](ROTEIRO_QA.md) reúne conceitos, exercícios e prioridades de teste para web, API e Android.
+- O [roteiro técnico de QA aplicado ao BodyUp](ROTEIRO_QA.md) reúne conceitos, técnicas de desenho de casos, riscos P0/P1/P2 e comandos de laboratório para web, API e Android.
+- O [guia do processo Kanban para Analista de QA / QA Engineer](docs/qa/GUIA_KANBAN_QA.md) detalha os papéis, colunas, limites de WIP, ciclo pré-implementação (Shift-Left + ATDD/TDD), cadências (incluindo Dailys em [DAILY_LOG.md](docs/qa/DAILY_LOG.md)) e o passo a passo completo conectado ao GitHub Projects.
 
 ## 🔧 Instalação e Execução
 

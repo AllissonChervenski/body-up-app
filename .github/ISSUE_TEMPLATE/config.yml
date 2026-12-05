@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: BodyUp — QA Kanban Board (GitHub Projects)
+    url: https://github.com/AllissonChervenski/body-up-app/projects
+    about: Acesse o quadro Kanban de QA com colunas, limites de WIP e métricas do projeto.
+  - name: Guia Passo a Passo do Analista de QA (Kanban)
+    url: https://github.com/AllissonChervenski/body-up-app/blob/main/docs/qa/GUIA_KANBAN_QA.md
+    about: Consulte políticas explícitas (DoR/DoD), papéis, cadências, Dailys e playbook completo.
+  - name: Roteiro Técnico de QA aplicado ao BodyUp
+    url: https://github.com/AllissonChervenski/body-up-app/blob/main/ROTEIRO_QA.md
+    about: Referência de fundamentos de QA, técnicas de teste, riscos P0/P1/P2 e laboratório.

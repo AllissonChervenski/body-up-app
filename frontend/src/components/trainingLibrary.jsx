@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Plus } from 'lucide-react';
 import { exerciseOptions, matchesSearch } from '../data/catalog';
 import { SearchableName } from './searchableName';
 import { sameName, nameKey } from '../data/trainingStats';
@@ -122,11 +123,11 @@ export function TemplatePicker({ library, athlete, onPick, allowArchived = false
       <SelectField label="Grupo muscular" values={library.groups} value={group} onChange={setGroup} />
       <SelectField label="Metodologia" values={library.methods} value={method} onChange={setMethod} />
     </div>
-    {!templates.length && <p>Nenhuma ficha encontrada para este atleta.</p>}
+    {!templates.length && <p className="training-empty">Nenhuma ficha encontrada para este atleta.</p>}
     {[...new Set(templates.map(item => item.methodology || 'Sem metodologia'))].map(category => (
       <section key={category} className="template-category">
         <h3>{category}</h3>
-        <ul className="training-list">
+        <ul className="training-list template-list">
           {templates.filter(item => (item.methodology || 'Sem metodologia') === category).map(item => (
             <li key={item.id}>
               <button type="button" className="button button-secondary" onClick={() => onPick(item)}>
@@ -272,10 +273,17 @@ export function TrainingLibrary({ library, onSave, onRemove, onImport, initialAt
   const [editor, setEditor] = useState(null);
 
   return <section className="training-screen" id="meus-treinos" tabIndex={-1} aria-labelledby="library-title">
-    <h1 id="library-title">Meus treinos</h1>
+    <div className="screen-heading">
+      <h1 id="library-title">Meus treinos</h1>
+      <p>Crie fichas para começar seus treinos com os exercícios já preenchidos.</p>
+    </div>
     <div className="training-panel training-form">
-      <label className="field"><span>Atleta</span><input value={athlete} disabled={!!editor} maxLength={50} onChange={event => setAthlete(event.target.value)} placeholder="Seu nome" /></label>
-      <button className="button button-primary" type="button" onClick={() => { setAthlete(athlete); setEditor({ initial: null }); }}>Nova ficha</button>
+      <div className="training-inline library-actions">
+        <label className="field"><span>Atleta</span><input value={athlete} disabled={!!editor} maxLength={50} onChange={event => setAthlete(event.target.value)} placeholder="Seu nome" /></label>
+        <button className="button button-primary" type="button" onClick={() => { setAthlete(athlete); setEditor({ initial: null }); }}>
+          <Plus size={18} aria-hidden="true" /> Nova ficha
+        </button>
+      </div>
       <TemplatePicker library={library} athlete={athlete} allowArchived onPick={initial => { setAthlete(athlete); setEditor({ initial }); }} />
     </div>
     {editor && <TemplateEditor key={editor.initial?.id ?? 'new'} initial={editor.initial} athlete={athlete} library={library}

@@ -6,7 +6,7 @@ export function Header({ screen }) {
       <div className="shell topbar-inner">
         <a className="wordmark" href="#inicio" aria-label="Body Up, início">
           <span className="brand-icon"><Dumbbell size={23} strokeWidth={2.5} aria-hidden="true" /></span>
-          <span>BODY<span className="wordmark-accent">UP</span></span>
+          <span>Body <span className="wordmark-accent">Up</span></span>
         </a>
         <nav aria-label="Navegação principal">
           <a className="nav-link" aria-current={screen === 'home' ? 'page' : undefined} href="#historico"><List size={18} aria-hidden="true" /> Histórico</a>
