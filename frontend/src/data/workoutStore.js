@@ -5,11 +5,16 @@ export const isAndroid = Capacitor.getPlatform() === 'android';
 
 const draftKey = 'body-up.workout-draft';
 const workoutStorage = registerPlugin('WorkoutStorage');
+const workoutWidget = registerPlugin('WorkoutWidget');
 const apiUrl = (import.meta.env.VITE_API_URL
   || `${window.location.protocol}//${window.location.hostname}:8000`).replace(/\/+$/, '');
 
 let journal;
 let pending = Promise.resolve();
+
+export function invalidateJournalCache() {
+  journal = undefined;
+}
 
 async function readJournal() {
   if (!journal) {
@@ -50,6 +55,76 @@ export async function readDraft() {
   }
 }
 
+export async function readFreshDraft() {
+  if (isAndroid) {
+    await pending;
+    invalidateJournalCache();
+  }
+  return readDraft();
+}
+
+export function subscribeNativeJournal(listener) {
+  if (!isAndroid || typeof workoutStorage?.addListener !== 'function') {
+    return () => {};
+  }
+  const handle = Promise.resolve(workoutStorage.addListener('journalUpdated', payload => {
+    invalidateJournalCache();
+    listener(payload);
+  }));
+  return () => {
+    handle.then(subscription => subscription?.remove?.()).catch(() => {});
+  };
+}
+
+export async function getWidgetStatus() {
+  if (!isAndroid || typeof workoutWidget?.getStatus !== 'function') {
+    return { lockScreenEnabled: false, notificationsAllowed: false, canScheduleExactAlarms: false };
+  }
+  try {
+    return await workoutWidget.getStatus();
+  } catch {
+    return { lockScreenEnabled: false, notificationsAllowed: false, canScheduleExactAlarms: false };
+  }
+}
+
+export async function setLockScreenEnabled(enabled) {
+  if (!isAndroid || typeof workoutWidget?.setLockScreenEnabled !== 'function') {
+    return { lockScreenEnabled: false, notificationsAllowed: false, canScheduleExactAlarms: false };
+  }
+  return workoutWidget.setLockScreenEnabled({ enabled: Boolean(enabled) });
+}
+
+export async function requestNotificationPermission() {
+  if (!isAndroid || typeof workoutWidget?.requestNotificationPermission !== 'function') {
+    return { lockScreenEnabled: false, notificationsAllowed: false, canScheduleExactAlarms: false };
+  }
+  return workoutWidget.requestNotificationPermission();
+}
+
+export async function consumeWidgetAction() {
+  if (!isAndroid || typeof workoutWidget?.consumePendingAction !== 'function') {
+    return null;
+  }
+  try {
+    const result = await workoutWidget.consumePendingAction();
+    return result?.action ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeWidgetActions(listener) {
+  if (!isAndroid || typeof workoutWidget?.addListener !== 'function') {
+    return () => {};
+  }
+  const handle = Promise.resolve(workoutWidget.addListener('widgetAction', payload => {
+    if (payload?.action) listener(payload.action);
+  }));
+  return () => {
+    handle.then(subscription => subscription?.remove?.()).catch(() => {});
+  };
+}
+
 export function writeDraft(draft) {
   if (isAndroid) return updateJournal(current => ({ ...current, draft }));
   if (draft) localStorage.setItem(draftKey, JSON.stringify(draft));
@@ -68,11 +143,12 @@ export async function listWorkouts(page, limit, signal) {
   return response.json();
 }
 
-export function saveWorkout(data, id) {
+export async function saveWorkout(data, id) {
   if (isAndroid) {
-    return updateJournal(current => {
+    const identifier = id ?? crypto.randomUUID();
+    await updateJournal(current => {
       if (id == null) {
-        const workout = { ...data, id: crypto.randomUUID() };
+        const workout = { ...data, id: identifier };
         return { ...current, workouts: [workout, ...current.workouts], draft: null };
       }
 
@@ -82,13 +158,14 @@ export function saveWorkout(data, id) {
         workouts: current.workouts.map(workout => workout.id === id ? { ...data, id } : workout),
       };
     });
+    return { ...data, id: identifier };
   }
 
-  return request(id == null ? '/workouts' : `/workouts/${id}`, {
+  return (await request(id == null ? '/workouts' : `/workouts/${id}`, {
     method: id == null ? 'POST' : 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
-  });
+  })).json();
 }
 
 export function deleteWorkout(id) {
@@ -174,4 +251,21 @@ export async function writeGoal(key, goal) {
   } else {
     localStorage.setItem('body-up.goals', JSON.stringify({ ...await readGoals(), [key]: goal }));
   }
+}
+
+const postWorkoutKey = 'body-up.post-workout';
+
+export async function readPostWorkout() {
+  if (isAndroid) return (await readJournal()).postWorkout ?? {};
+  return JSON.parse(localStorage.getItem(postWorkoutKey) ?? '{}') ?? {};
+}
+
+export async function writePostWorkout(update) {
+  if (isAndroid) {
+    await updateJournal(current => ({ ...current, postWorkout: update(current.postWorkout ?? {}) }));
+    return readPostWorkout();
+  }
+  const next = update(JSON.parse(localStorage.getItem(postWorkoutKey) ?? '{}') ?? {});
+  localStorage.setItem(postWorkoutKey, JSON.stringify(next));
+  return next;
 }

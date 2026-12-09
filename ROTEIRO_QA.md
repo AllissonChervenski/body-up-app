@@ -102,3 +102,26 @@ Consulte o workflow para preparar o MySQL de teste e o [guia Android](frontend/R
 - **Relato de defeito:** registre versão, ambiente, dados de teste, passos, esperado, observado e evidência. *Severidade* descreve o impacto. *Prioridade* indica quando corrigir. Perda de histórico é crítica mesmo quando aparece em um único cenário de atualização.
 - **Métricas:** acompanhe riscos cobertos, defeitos que chegaram à distribuição, taxa de testes instáveis e tempo até corrigir falhas. Cobertura de linhas ajuda a encontrar áreas sem exercício. Combine-a com cobertura de regras e jornadas críticas.
 - **Depois da publicação:** observe falhas de API, migração e armazenamento. Transforme defeitos confirmados em testes no nível mais simples que detecte a regressão.
+
+## 7. Valide os insights pós-treino com praticantes
+
+### Compreensão da primeira tela
+
+Recrute 12 praticantes, seis iniciantes e seis experientes. Em cada grupo, alterne a ordem das duas versões entre os participantes. Use conjuntos equivalentes de fichas e metas para evitar que lembrar o valor da primeira tela resolva a segunda tarefa.
+
+Comece a cronometrar quando o resumo aparecer. Peça que a pessoa diga o que mudou, quanto falta e o que tentaria a seguir. Registre a primeira resposta, o tempo e se precisou abrir alguma seção. A primeira tela proposta passa no critério do plano se pelo menos 10 de 12 participantes identificarem o exercício, a direção da mudança e a distância até a meta em até dez segundos. Use o cenário de meta ativa como tarefa cronometrada comum. Teste os demais cenários em seguida.
+
+| Cenário | Resultado esperado |
+| --- | --- |
+| Primeira sessão | Identifica a referência e encontra a ação de definir meta. |
+| Platô | Identifica que a referência se manteve e encontra a ação de acompanhar a meta. |
+| Mais carga e menos reps | Identifica os dois movimentos da série. |
+| Meta superada | Localiza a ficha, a data e o XP da conquista. |
+| Troca de ficha | Localiza a ficha de referência e os exercícios em comum. |
+| Ficha antiga e meta alcançada depois | Distingue a distância na ficha aberta da conquista posterior. |
+
+### Piloto de retorno em 28 dias
+
+Obtenha consentimento antes de registrar interações. Atribua uma versão a cada participante e mantenha o mesmo critério de contagem nas duas versões. Use um identificador pseudônimo do participante, a versão, um identificador estável da meta, o dia local e o tipo de ocorrência. Registre a consulta deliberada a uma meta ativa, uma nova sessão elegível, o aceite da sugestão e se a consulta ocorreu após um treino de manutenção.
+
+Use a primeira consulta a uma meta ativa como dia inicial. No numerador, conte os participantes que consultarem essa mesma meta em outro dia até o 28º dia inclusive. No denominador, conte os que fizeram a consulta inicial e completaram a janela de observação. Conte cada participante uma vez por versão e apresente numerador, denominador e proporção por versão. Apure separadamente os grupos com nova sessão elegível, aceite de sugestão e retorno após manutenção. O protocolo pode ser executado com uma planilha de pesquisa em sessões acompanhadas.

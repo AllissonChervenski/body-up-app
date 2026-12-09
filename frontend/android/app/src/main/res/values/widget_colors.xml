@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_card_bg">#FCF8EF</color>
+    <color name="widget_card_stroke">#DED5E6</color>
+    <color name="widget_surface_bg">#F3EEF9</color>
+    <color name="widget_button_bg">#FFFFFF</color>
+    <color name="widget_button_stroke">#C7BBD6</color>
+    <color name="widget_primary_bg">#5933BE</color>
+    <color name="widget_primary_text">#FFFFFF</color>
+    <color name="widget_chip_bg">#EEE6FC</color>
+    <color name="widget_chip_text">#42238F</color>
+    <color name="widget_timer_bg">#D8EEDC</color>
+    <color name="widget_timer_text">#154524</color>
+    <color name="widget_ink">#251E35</color>
+    <color name="widget_muted">#5F556C</color>
+    <color name="widget_danger">#A9253E</color>
+</resources>

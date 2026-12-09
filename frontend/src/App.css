@@ -81,47 +81,43 @@
 .dashboard { padding-block: 2.5rem 3rem; }
 
 .hero {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   align-items: center;
-  gap: clamp(1.5rem, 4vw, 3rem);
+  min-height: clamp(20rem, 32vw, 25rem);
   padding: clamp(1.75rem, 4vw, 3rem);
   border: 1px solid var(--ink);
   border-radius: 10px;
-  background: var(--accent-soft);
-  box-shadow: 5px 5px var(--ink);
-}
-
-.hero-art {
-  position: relative;
-  min-width: 0;
-  aspect-ratio: 1350 / 760;
-  margin: 0 .5rem .5rem 0;
-  border: 1px solid var(--ink);
-  border-radius: 6px;
   background-color: var(--yellow);
   background-image:
     linear-gradient(90deg, #251e3529 1px, transparent 1px),
     linear-gradient(#251e3529 1px, transparent 1px);
   background-size: 12px 12px;
+  box-shadow: 5px 5px var(--ink);
 }
 
-.hero-art::before {
+.hero::before {
   position: absolute;
   inset: 0;
-  transform: translate(.5rem, .5rem);
-  border: 1px solid var(--ink);
   border-radius: inherit;
-  background: url('/treino-barra.webp') center / contain no-repeat;
+  background: url('/treino-barra.webp') right clamp(1rem, 9vw, 8rem) top 20% / auto 125% no-repeat;
   filter: hue-rotate(32deg) saturate(.78);
+  pointer-events: none;
   content: "";
 }
 
 .hero-copy {
+  position: relative;
   display: grid;
+  justify-self: start;
   justify-items: start;
   min-width: 0;
   gap: 1rem;
+  padding: clamp(1.25rem, 2.5vw, 2rem);
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--accent-soft);
+  box-shadow: 3px 3px var(--ink);
 }
 
 .hero h1 {
@@ -133,7 +129,7 @@
 
 .hero p {
   max-width: 37ch;
-  color: var(--muted);
+  color: var(--ink);
   font-size: clamp(1rem, 1.5vw, 1.125rem);
   line-height: 1.6;
 }
@@ -779,7 +775,11 @@
 
 @media (max-width: 760px) {
   .dashboard-grid { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin-top: 1.75rem; }
-  .hero { gap: 1.25rem; padding: 1.5rem; }
+  .hero { align-items: end; padding: clamp(11rem, 52vw, 14rem) 1.5rem 1.5rem; }
+  .hero::before {
+    background-position: center top;
+    background-size: clamp(17rem, 100%, 23rem) auto;
+  }
   .hero h1 { font-size: clamp(2.4rem, 6.5vw, 3.4rem); }
 }
 
@@ -837,8 +837,8 @@
   .brand-icon { width: 34px; height: 34px; }
   .wordmark { font-size: 1.35rem; }
   .dashboard { padding-top: 1rem; }
-  .hero { grid-template-columns: minmax(0, 1fr); gap: 1.15rem; padding: 1.2rem; box-shadow: 3px 3px var(--ink); }
-  .hero-copy { gap: .55rem; }
+  .hero { padding-inline: 1.2rem; padding-bottom: 1.2rem; box-shadow: 3px 3px var(--ink); }
+  .hero-copy { gap: .55rem; padding: 1rem; }
   .hero h1 { max-width: none; font-size: clamp(2rem, 8.7vw, 3rem); text-wrap: initial; }
   .hero-repeat { min-height: 44px; }
   .history-columns { display: none; }

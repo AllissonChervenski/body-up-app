@@ -4,4 +4,8 @@
     <string name="title_activity_main">Body Up</string>
     <string name="package_name">br.com.bodyup.diario</string>
     <string name="custom_url_scheme">br.com.bodyup.diario</string>
+    <string name="widget_active_label">Body Up · Treino ativo</string>
+    <string name="widget_active_description">Ajuste repetições e carga, conclua séries e acompanhe o descanso direto da tela inicial.</string>
+    <string name="widget_compact_label">Body Up · Compacto</string>
+    <string name="widget_compact_description">Resumo rápido da série atual, descanso regressivo e atalhos para iniciar treino.</string>
 </resources>

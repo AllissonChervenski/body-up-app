@@ -64,12 +64,23 @@ describe('workoutStore Web vs Android parity', () => {
     await store.writeDraft({ workoutName: 'Rascunho Offline', exercises: [{ name: 'Agachamento', sets: [] }] });
     expect((await store.readDraft()).workoutName).toBe('Rascunho Offline');
 
-    await store.saveWorkout({ date: '2026-12-01', athlete: 'Ana', workoutName: 'Leg A', totalSets: 1, totalLoad: 100, exercises: [] });
+    const saved = await store.saveWorkout({ date: '2026-12-01', athlete: 'Ana', workoutName: 'Leg A', totalSets: 1, totalLoad: 100, exercises: [] });
     expect(await store.readDraft()).toBeNull();
 
     const page = await store.listWorkouts(1, 10);
     expect(page.total).toBe(1);
     expect(page.data[0].workoutName).toBe('Leg A');
+    expect(page.data[0].id).toBe(saved.id);
+
+    await Promise.all([
+      store.writePostWorkout(current => ({ ...current, days: 14 })),
+      store.writePostWorkout(current => ({ ...current, goals: [{ anchorId: saved.id, target: 10 }] })),
+    ]);
+    vi.resetModules();
+    const reopenedStore = await import('../src/data/workoutStore.js');
+    expect(await reopenedStore.readPostWorkout()).toEqual({
+      days: 14, goals: [{ anchorId: saved.id, target: 10 }],
+    });
 
     await store.saveLibraryEntry({ kind: 'method', name: 'Cluster Set' });
     await expect(store.saveLibraryEntry({ kind: 'method', name: ' cluster  set ' })).rejects.toMatchObject({ status: 409 });
@@ -77,5 +88,49 @@ describe('workoutStore Web vs Android parity', () => {
     const key = store.goalKey('Ana', 'Agachamento');
     await store.writeGoal(key, { minReps: 6, maxReps: 10, increment: 5 });
     expect((await store.readGoals())[key]).toEqual({ minReps: 6, maxReps: 10, increment: 5 });
+  });
+
+  it('invalidates cached journal and reloads draft mutated natively by Android widgets', async () => {
+    let savedString = JSON.stringify({
+      workouts: [],
+      draft: { workoutName: 'Push A', exercises: [{ name: 'Supino', sets: [{ label: '1', rep: '10', load: '60' }] }] },
+    });
+    const listeners = new Map();
+    const storageMock = {
+      read: vi.fn(async () => ({ value: savedString })),
+      save: vi.fn(async ({ value }) => { savedString = value; }),
+      addListener: vi.fn(async (event, cb) => {
+        listeners.set(event, cb);
+        return { remove: vi.fn() };
+      }),
+    };
+    const widgetMock = {
+      getStatus: vi.fn(async () => ({ lockScreenEnabled: true, notificationsAllowed: true, canScheduleExactAlarms: true })),
+      consumePendingAction: vi.fn(async () => ({ action: 'open_draft' })),
+    };
+    vi.doMock('@capacitor/core', () => ({
+      Capacitor: { getPlatform: () => 'android' },
+      registerPlugin: name => (name === 'WorkoutWidget' ? widgetMock : storageMock),
+    }));
+
+    const store = await import('../src/data/workoutStore.js');
+    expect((await store.readDraft()).exercises[0].sets[0].rep).toBe('10');
+
+    // Simula alteração nativa pelo widget/tela de bloqueio diretamente no SharedPreferences
+    savedString = JSON.stringify({
+      workouts: [],
+      draft: { workoutName: 'Push A', exercises: [{ name: 'Supino', sets: [{ label: '1', rep: '12', load: '62.5', completed: true }] }] },
+    });
+
+    const onChange = vi.fn();
+    const unsubscribe = store.subscribeNativeJournal(onChange);
+    listeners.get('journalUpdated')?.({ revision: 1 });
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    const fresh = await store.readFreshDraft();
+    expect(fresh.exercises[0].sets[0]).toMatchObject({ rep: '12', load: '62.5', completed: true });
+    expect(await store.consumeWidgetAction()).toBe('open_draft');
+    expect((await store.getWidgetStatus()).lockScreenEnabled).toBe(true);
+    unsubscribe();
   });
 });

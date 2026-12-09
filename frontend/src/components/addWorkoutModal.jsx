@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { App as AndroidApp } from '@capacitor/app';
 import { Check, ChevronDown, Copy, Dumbbell, Minus, Plus, Trash2, X } from 'lucide-react';
 import { countReps, importSeries, formatDateForDisplay, formatDateForInput, formatNumber, todayForInput } from '../data/workoutFormat';
-import { goalKey, isAndroid } from '../data/workoutStore';
+import { getWidgetStatus, goalKey, isAndroid, requestNotificationPermission, setLockScreenEnabled } from '../data/workoutStore';
 import { exerciseSeriesIndex, lastExerciseSession, lastMatchingSession, liveProgression, nameKey, roundLoad, sameName, setVolume } from '../data/trainingStats';
 import { exerciseOptions, matchesSearch, searchKey } from '../data/catalog';
 import { SearchableName } from './searchableName';
@@ -91,8 +91,9 @@ function seriesFocus(exerciseKey, setKey) {
 }
 
 export function AddWorkoutModal({
-  onClose, onSave, onDraftChange, initialData, initialDraft, initialStorageError, athlete,
-  library, history, historyError, onRetryHistory, onSaveEntry, libraryStatus, onRetryLibrary, goals,
+  onClose, onSave, onDraftChange, initialData, initialDraft, externalDraft, externalDraftVersion = 0,
+  initialStorageError, athlete, library, history, historyError, onRetryHistory, onSaveEntry,
+  libraryStatus, onRetryLibrary, goals,
 }) {
   const dialogRef = useRef(null);
   const sequence = useRef(0);
@@ -103,9 +104,19 @@ export function AddWorkoutModal({
   const [compareWithFirst, setCompareWithFirst] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [storageError, setStorageError] = useState(initialStorageError);
+  const [widgetStatus, setWidgetStatus] = useState(null);
+  const [appliedExternalVersion, setAppliedExternalVersion] = useState(externalDraftVersion);
   const requestedFocus = useRef('');
   const pendingDraft = useRef(Promise.resolve());
   const closing = useRef(false);
+
+  if (!initialData && externalDraftVersion !== appliedExternalVersion) {
+    setAppliedExternalVersion(externalDraftVersion);
+    if (externalDraft) {
+      setForm(createForm(externalDraft, athlete));
+      setIsDirty(true);
+    }
+  }
   const totalSets = form.exercises.reduce((total, exercise) => total + exercise.sets.filter(set => !set.warmup && set.rep !== '').length, 0);
   const totalReps = form.exercises.reduce((total, exercise) => total + countReps(exercise.sets), 0);
 
@@ -129,6 +140,25 @@ export function AddWorkoutModal({
     document.getElementById(requestedFocus.current)?.focus();
     requestedFocus.current = '';
   }, [form]);
+
+  useEffect(() => {
+    if (!isAndroid || initialData) return undefined;
+    let active = true;
+    getWidgetStatus().then(status => {
+      if (active) setWidgetStatus(status);
+    });
+    return () => { active = false; };
+  }, [initialData]);
+
+  async function toggleLockScreenControls(enabled) {
+    const updated = await setLockScreenEnabled(enabled);
+    setWidgetStatus(updated);
+  }
+
+  async function enableLockScreenNotifications() {
+    const updated = await requestNotificationPermission();
+    setWidgetStatus(updated);
+  }
 
   function updateForm(updated) {
     if (closing.current) return;
@@ -315,6 +345,23 @@ export function AddWorkoutModal({
         <div className="dialog-content">
           {isAndroid ? <fieldset disabled={isSaving}>{workoutNameField}</fieldset> : metadata}
 
+          {isAndroid && !initialData && widgetStatus && (
+            <div className="training-inline">
+              <label className="check-line">
+                <input
+                  type="checkbox"
+                  checked={Boolean(widgetStatus.lockScreenEnabled)}
+                  onChange={event => toggleLockScreenControls(event.target.checked)}
+                />
+                Controles na tela de bloqueio
+              </label>
+              {widgetStatus.lockScreenEnabled && !widgetStatus.notificationsAllowed && (
+                <button type="button" className="button button-secondary" onClick={enableLockScreenNotifications}>
+                  Permitir notificação
+                </button>
+              )}
+            </div>
+          )}
           {!initialData && <div className="registration-options">
             <button type="button" className="button button-secondary" disabled={isSaving} aria-expanded={isImporting} onClick={() => setIsImporting(!isImporting)}>Importar ficha</button>
             <button type="button" className="button button-secondary" disabled={isSaving} onClick={() => {

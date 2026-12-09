@@ -4,6 +4,12 @@ export function formatNumber(value) {
   return numberFormat.format(value);
 }
 
+export const goalUnits = { load: 'kg', reps: 'reps', volume: 'kg·reps' };
+
+export function valueLabel(value, unit) {
+  return `${formatNumber(value)} ${unit}`;
+}
+
 export function formatLoad(value) {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'number') return `${formatNumber(value)} kg`;

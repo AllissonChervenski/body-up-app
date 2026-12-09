@@ -2,7 +2,7 @@ import { Edit3, Trash2 } from 'lucide-react';
 import { formatLoad } from '../data/workoutFormat';
 import { ExerciseCard } from './exerciseCard';
 
-export function WorkoutDetails({ workout, isDeleting, onEdit, onDelete, onExport }) {
+export function WorkoutDetails({ workout, isDeleting, onEdit, onDelete, onExport, onInsights }) {
   return (
     <div className="workout-details">
       <div className="detail-heading">
@@ -11,6 +11,7 @@ export function WorkoutDetails({ workout, isDeleting, onEdit, onDelete, onExport
           <p>Volume total <strong>{formatLoad(workout.totalLoad)}</strong></p>
         </div>
         <div className="detail-actions">
+          {onInsights && <button type="button" className="button button-secondary" onClick={onInsights}>Ver insights do treino</button>}
           <button type="button" className="button button-secondary" onClick={onExport} disabled={!onExport || isDeleting}>Salvar como ficha</button>
           <button type="button" className="button button-secondary" onClick={onEdit} disabled={isDeleting}>
             <Edit3 size={16} aria-hidden="true" /> Editar

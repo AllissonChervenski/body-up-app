@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { App as AndroidApp } from '@capacitor/app';
 import { ClipboardList, Dumbbell, Plus, RotateCcw } from 'lucide-react';
 import { Header } from './components/header';
 import { Pagination } from './components/pagination';
 import { WorkoutRow } from './components/workoutRow';
+import { PostWorkoutDialog, PostWorkoutGoals } from './components/postWorkout';
 import { Evolution } from './components/evolution';
 import { TrainingLibrary } from './components/trainingLibrary';
 import { builtInExercises, builtInGroups, builtInMethods } from './data/catalog';
 import { nameKey, sameName } from './data/trainingStats';
 import { AddWorkoutModal } from './components/addWorkoutModal';
-import { formatDateForDisplay, formatNumber, importSeries, plannedExercises, todayForInput } from './data/workoutFormat';
-import { allWorkouts, deleteLibraryEntry, deleteWorkout, isAndroid, listWorkouts, readGoals, readLibrary, saveLibraryEntry, saveWorkout, writeDraft, writeGoal } from './data/workoutStore';
+import { formatDateForDisplay, formatDateForInput, formatNumber, importSeries, plannedExercises, todayForInput } from './data/workoutFormat';
+import { allWorkouts, consumeWidgetAction, deleteLibraryEntry, deleteWorkout, isAndroid, listWorkouts, readFreshDraft, readGoals, readLibrary, saveLibraryEntry, saveWorkout, subscribeNativeJournal, subscribeWidgetActions, writeDraft, writeGoal, readPostWorkout, writePostWorkout } from './data/workoutStore';
 import './App.css';
 import './training.css';
 
@@ -58,12 +60,17 @@ export default function BuildUpApp({ initialDraft }) {
   const [result, setResult] = useState(null);
   const [latest, setLatest] = useState(null);
   const [draft, setDraft] = useState(initialDraft);
+  const [draftSyncVersion, setDraftSyncVersion] = useState(0);
+  const [pendingWidgetAction, setPendingWidgetAction] = useState(null);
   const screen = useSyncExternalStore(subscribeToScreen, screenFromHash);
   const [entries, setEntries] = useState([]);
   const [libraryStatus, setLibraryStatus] = useState('loading');
   const [libraryAttempt, setLibraryAttempt] = useState(0);
   const [analysisHistory, setAnalysisHistory] = useState(null);
   const [historyRevision, setHistoryRevision] = useState(0);
+  const [insightId, setInsightId] = useState(null);
+  const [savedWorkout, setSavedWorkout] = useState(null);
+  const [postSettings, setPostSettings] = useState({});
   const [goals, setGoals] = useState({});
   const [templateOffer, setTemplateOffer] = useState(null);
   const [templateError, setTemplateError] = useState('');
@@ -103,7 +110,7 @@ export default function BuildUpApp({ initialDraft }) {
     return () => controller.abort();
   }, [query]);
 
-  const needsAnalysis = screen === 'evolution' || !!editor;
+  const needsAnalysis = screen === 'evolution' || !!editor || insightId !== null;
   const analysisResult = analysisHistory?.revision === historyRevision ? analysisHistory : null;
 
   useEffect(() => {
@@ -120,9 +127,85 @@ export default function BuildUpApp({ initialDraft }) {
 
   useEffect(() => {
     let active = true;
+    readPostWorkout().then(data => { if (active) setPostSettings(data); }).catch(() => {});
     readGoals().then(data => { if (active) setGoals(data); }).catch(() => {});
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!isAndroid) return undefined;
+    let active = true;
+    const refreshFromNative = async () => {
+      const fresh = await readFreshDraft();
+      if (!active) return;
+      setDraft(fresh);
+      setDraftSyncVersion(version => version + 1);
+    };
+
+    const unsubscribeJournal = subscribeNativeJournal(() => {
+      refreshFromNative();
+    });
+    const appStateHandle = typeof AndroidApp?.addListener === 'function'
+      ? Promise.resolve(AndroidApp.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) refreshFromNative();
+      }))
+      : null;
+
+    consumeWidgetAction().then(action => {
+      if (active && action) setPendingWidgetAction(action);
+    });
+    const unsubscribeWidget = subscribeWidgetActions(action => {
+      if (active && action) setPendingWidgetAction(action);
+    });
+
+    return () => {
+      active = false;
+      unsubscribeJournal();
+      unsubscribeWidget();
+      if (appStateHandle) appStateHandle.then(listener => listener?.remove?.()).catch(() => {});
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!pendingWidgetAction) return;
+    if (pendingWidgetAction === 'repeat_latest' && !latestIsCurrent) return;
+    const action = pendingWidgetAction;
+    setPendingWidgetAction(null);
+
+    if (action === 'open_library') {
+      setEditor(null);
+      window.location.hash = '#meus-treinos';
+      return;
+    }
+
+    let cancelled = false;
+    readFreshDraft().then(fresh => {
+      if (cancelled) return;
+      setDraft(fresh);
+      setDraftSyncVersion(version => version + 1);
+      if (action === 'repeat_latest' && !fresh && latest) {
+        const repeated = {
+          date: todayForInput(),
+          athlete: latest.athlete,
+          workoutName: latest.workoutName,
+          groups: latest.groups,
+          methodology: latest.methodology,
+          exercises: latest.exercises.map(exercise => ({
+            ...exercise,
+            sets: exercise.sets.length
+              ? exercise.sets.map(({ label, rep, load, warmup, drops }) => ({ label, rep, load, warmup, drops }))
+              : emptySeries(1),
+          })),
+        };
+        saveDraft(repeated).then(stored => {
+          if (!cancelled) setEditor({ initialDraft: repeated, storageError: !stored });
+        });
+        return;
+      }
+      setEditor({ initialDraft: fresh, athlete: latest?.athlete });
+    });
+    return () => { cancelled = true; };
+  }, [pendingWidgetAction, latestIsCurrent, latest]);
 
   useEffect(() => {
     if (!needsAnalysis || analysisResult) return;
@@ -153,6 +236,10 @@ export default function BuildUpApp({ initialDraft }) {
     }
     await deleteLibraryEntry(entry.id);
     setEntries(current => current.filter(item => item.id !== entry.id));
+  }
+
+  async function addPostGoal(goal) {
+    setPostSettings(await writePostWorkout(current => ({ ...current, goals: [...(current.goals ?? []), goal] })));
   }
 
   async function saveGoal(key, value) {
@@ -237,11 +324,12 @@ export default function BuildUpApp({ initialDraft }) {
   async function handleSaveWorkout(data) {
     const edited = editor.initialData;
     const { fromTemplate, ...record } = data;
-    await saveWorkout(record, edited?.id);
+    const saved = await saveWorkout(record, edited?.id);
+    setSavedWorkout(saved);
 
     if (!edited) {
       setDraft(null);
-      if (!isAndroid) await saveDraft(null);
+      if (!isAndroid) await saveDraft(null).catch(() => {});
     }
     if (!edited && !fromTemplate && data.exercises.length) { setTemplateOffer(record); setTemplateError(''); }
     setHistoryRevision(current => current + 1);
@@ -279,6 +367,11 @@ export default function BuildUpApp({ initialDraft }) {
       <Header screen={screen} />
       <main className="shell dashboard" id="inicio" tabIndex={-1}>
         {screen !== 'home' && <div className={notice?.error ? 'notice notice-error' : 'notice'} role="status">{notice?.text}</div>}
+        {savedWorkout && <section className="training-panel training-inline template-offer" aria-label="Treino registrado">
+          <strong>{savedWorkout.workoutName}</strong>
+          <button type="button" className="button button-primary" onClick={() => setInsightId(savedWorkout.id)}>Ver insights do treino</button>
+          <button type="button" className="button button-secondary" onClick={() => setSavedWorkout(null)}>Dispensar</button>
+        </section>}
         {templateOffer && <section className="training-panel training-form template-offer" aria-label="Salvar ficha">
           <p>O treino <strong>{templateOffer.workoutName}</strong> foi salvo. Quer reutilizar sua estrutura?</p>
           <div className="training-inline">
@@ -292,7 +385,10 @@ export default function BuildUpApp({ initialDraft }) {
           <TrainingLibrary library={library} onSave={saveEntry} onRemove={removeEntry} onImport={importTemplate} initialAthlete={latest?.athlete} />
         </>}
         {screen === 'evolution' && (analysisResult?.data
-          ? <Evolution history={analysisResult.data} library={library} goals={goals} onGoal={saveGoal} />
+          ? <>
+            <Evolution history={analysisResult.data} library={library} goals={goals} onGoal={saveGoal} />
+            <EvolutionGoals history={analysisResult.data} preferences={goals} goals={postSettings.goals ?? []} onAdd={addPostGoal} />
+          </>
           : <section className="training-screen" id="evolucao" tabIndex={-1} aria-labelledby="evolution-title">
             <div className="screen-heading"><h1 id="evolution-title">Evolução</h1></div>
             <div className="training-panel training-form">
@@ -317,7 +413,6 @@ export default function BuildUpApp({ initialDraft }) {
               )}
             </div>
           </div>
-          <div className="hero-art" aria-hidden="true" />
         </section>
 
         <div className={notice?.error ? 'notice notice-error' : 'notice'} role="status">{notice?.text}</div>
@@ -365,6 +460,7 @@ export default function BuildUpApp({ initialDraft }) {
                       isOpen={expandedId === workout.id}
                       isDeleting={deletingId === workout.id}
                       onToggle={() => setExpandedId(current => current === workout.id ? null : workout.id)}
+                      onInsights={() => setInsightId(workout.id)}
                       onEdit={() => setEditor({ initialData: workout })}
                       onDelete={() => handleDeleteWorkout(workout.id)}
                       onExport={workout.exercises.length && !templateSaving ? () => saveAsTemplate(workout) : null}
@@ -423,10 +519,16 @@ export default function BuildUpApp({ initialDraft }) {
         </button>
       </div>
 
+      {insightId !== null && <PostWorkoutDialog key={insightId} id={insightId} history={analysisResult?.data}
+        loadingError={analysisResult?.error} onRetry={() => setHistoryRevision(current => current + 1)}
+        onClose={() => setInsightId(null)} preferences={goals} settings={postSettings} onAdd={addPostGoal}
+        onDays={async days => setPostSettings(await writePostWorkout(current => ({ ...current, days })))} />}
       {editor && (
         <AddWorkoutModal
           initialData={editor.initialData}
           initialDraft={editor.initialDraft}
+          externalDraft={draft}
+          externalDraftVersion={draftSyncVersion}
           initialStorageError={editor.storageError}
           athlete={editor.athlete}
           library={library}
@@ -444,4 +546,19 @@ export default function BuildUpApp({ initialDraft }) {
       )}
     </>
   );
+}
+
+function EvolutionGoals({ history, ...props }) {
+  const [athlete, setAthlete] = useState('');
+  const athletes = [...new Map(history.map(item => [nameKey(item.athlete), item.athlete])).values()];
+  const current = athletes.includes(athlete) ? athlete : athletes[0];
+  const workout = history.filter(item => sameName(item.athlete, current))
+    .sort((a, b) => formatDateForInput(b.date).localeCompare(formatDateForInput(a.date)))[0];
+  if (!workout) return null;
+  return <section className="training-form">
+    {athletes.length > 1 && <label className="field">Praticante<select value={current} onChange={event => setAthlete(event.target.value)}>
+      {athletes.map(name => <option key={name}>{name}</option>)}
+    </select></label>}
+    <PostWorkoutGoals key={workout.id} {...props} {...{ workout, history }} />
+  </section>;
 }
