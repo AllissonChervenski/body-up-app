@@ -63,7 +63,9 @@ Em **Meus treinos**, abra **Gerenciar catálogo** para buscar ou cadastrar exerc
 
 ### Android
 
-- A versão **1.2.2** (`versionCode` **8**) pode ser instalada por cima da versão anterior compatível. Abra o APK no aparelho e toque em **Atualizar** para preservar os dados locais.
+- A versão **1.3.0** (`versionCode` **9**) pode ser instalada por cima da versão anterior compatível. Abra o APK no aparelho e toque em **Atualizar** para preservar os dados locais.
+- **Widgets e tela de bloqueio:** adicione os widgets **Body Up · Treino ativo (4×2)** ou **Body Up · Compacto (4×1)** na tela inicial para ajustar repetições, carga (com botão rápido de incremento `0,5` / `1` / `2,5` / `5 kg`), concluir séries e acompanhar o descanso. Durante um treino ativo, a notificação interativa mantém os controles na tela de bloqueio sem exigir desbloqueio, com contagem regressiva, avanço automático após o descanso e alerta sonoro/tátil ao concluir o intervalo.
+- **Pós-treino e Story:** ao finalizar um treino, consulte os insights da sessão e compartilhe o card de resumo diretamente para o Instagram Stories ou salve na galeria.
 - Para gerar futuras atualizações, mantenha o identificador `br.com.bodyup.diario` e a chave original, aumente o `versionCode` e execute `npm run android:apk` em `frontend`. O build verifica a assinatura antes de empacotar. [Instruções de geração e instalação do APK](frontend/README.md#aplicativo-android).
 
 
